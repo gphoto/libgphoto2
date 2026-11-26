@@ -477,8 +477,10 @@ ptp_usb_getresp (PTPParams* params, PTPContainer* resp)
 	ret = ptp_usb_getpacket(params, &usbresp, sizeof(usbresp), &rlen);
 
 	if (ret!=PTP_RC_OK) {
-		ret = PTP_ERROR_IO;
-	} else
+		/* Log the transport error, the caller gets an I/O error. */
+		GP_LOG_E ("PTP_OC 0x%04x receiving resp failed: %s (0x%04x)", resp->Code, ptp_strerror(ret, params->deviceinfo.VendorExtensionID), ret);
+		return PTP_ERROR_IO;
+	}
 	if (rlen < 12) {
 		ret = PTP_ERROR_IO;
 	} else
