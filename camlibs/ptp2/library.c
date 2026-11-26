@@ -54,6 +54,7 @@
 
 #define USB_START_TIMEOUT 8000
 #define USB_CANON_START_TIMEOUT 1500	/* 1.5 seconds (0.5 was too low) */
+#define USB_CANON_PENDING_TIMEOUT 10	/* 10 ms, pending data arrives at once */
 #define USB_NORMAL_TIMEOUT 20000
 static int normal_timeout = USB_NORMAL_TIMEOUT;
 #define USB_TIMEOUT_CAPTURE 100000
@@ -9803,6 +9804,7 @@ camera_init (Camera *camera, GPContext *context)
 	char		buf[20];
 	int 		start_timeout = USB_START_TIMEOUT;
 	int 		canon_start_timeout = USB_CANON_START_TIMEOUT;
+	int 		canon_pending_timeout = USB_CANON_PENDING_TIMEOUT;
 
 	gp_port_get_settings (camera->port, &settings);
 	/* Make sure our port is either USB or PTP/IP. */
@@ -9969,6 +9971,7 @@ camera_init (Camera *camera, GPContext *context)
 		 * occasionally need 2 retries. */
 		XT(canon_start_timeout,USB_CANON_START_TIMEOUT);
 		CR (gp_port_set_timeout (camera->port, canon_start_timeout));
+		XT(canon_pending_timeout,USB_CANON_PENDING_TIMEOUT);
 	} else {
 		XT(start_timeout,USB_START_TIMEOUT);
 		CR (gp_port_set_timeout (camera->port, start_timeout));
@@ -9983,6 +9986,16 @@ camera_init (Camera *camera, GPContext *context)
 
 	/* Establish a connection to the camera */
 	SET_CONTEXT(camera, context);
+
+	/* A Canon EOS R50 or M50 does not answer OpenSession while the response
+	 * or data of an interrupted session is still unread, and when that is
+	 * only a response the class reset below does not help. Read that first.
+	 * A negative canon_pending_timeout skips this. */
+	if (	(camera->port->type == GP_PORT_USB) &&
+		(a.usb_vendor == 0x4a9) && /* CANON */
+		(canon_pending_timeout > 0)
+	)
+		ptp_usb_drain_pending (params, canon_pending_timeout);
 
 	tries = 0;
 	sessionid = 1;
