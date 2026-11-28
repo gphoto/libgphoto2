@@ -4497,7 +4497,7 @@ _put_Milliseconds(CONFIG_PUT_ARGS)
 
 static int
 _get_FNumber(CONFIG_GET_ARGS) {
-	int i;
+	int i, isset = 0;
 
 	GP_LOG_D ("get_FNumber");
 	if (!(dpd->FormFlag & (PTP_DPFF_Enumeration|PTP_DPFF_Range)))
@@ -4514,8 +4514,16 @@ _get_FNumber(CONFIG_GET_ARGS) {
 
 			sprintf(buf,"f/%g",(dpd->FORM.Enum.SupportedValue[i].u16*1.0)/100.0);
 			gp_widget_add_choice (*widget,buf);
-			if (dpd->FORM.Enum.SupportedValue[i].u16 == dpd->CurrentValue.u16)
+			if (dpd->FORM.Enum.SupportedValue[i].u16 == dpd->CurrentValue.u16) {
 				gp_widget_set_value (*widget,buf);
+				isset = 1;
+			}
+		}
+		if (!isset) {	/* current value not in the enum (e.g. empty list), still report it */
+			char	buf[20];
+
+			sprintf(buf,"f/%g",(dpd->CurrentValue.u16*1.0)/100.0);
+			gp_widget_set_value (*widget,buf);
 		}
 		GP_LOG_D ("get_FNumber via enum");
 	} else { /* Range */
