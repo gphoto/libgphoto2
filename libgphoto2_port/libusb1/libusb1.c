@@ -189,7 +189,7 @@ load_devicelist (GPPortPrivateLibrary *pl) {
 #endif
 	{
 		if (xtime != pl->devslastchecked) {
-			if (pl->nrofdevs)
+			if (pl->devs)
 				libusb_free_device_list (pl->devs, 1);
 			free (pl->descs);
 			pl->nrofdevs = 0;
@@ -209,6 +209,11 @@ load_devicelist (GPPortPrivateLibrary *pl) {
 	if (!pl->nrofdevs) {
 		int 	i;
 
+		/* an empty list from the previous scan is still allocated */
+		if (pl->devs)
+			libusb_free_device_list (pl->devs, 1);
+		pl->devs = NULL;	/* libusb leaves it untouched on error */
+		free (pl->descs);
 		pl->nrofdevs = libusb_get_device_list (pl->ctx, &pl->devs);
 		C_MEM (pl->descs = calloc (pl->nrofdevs, sizeof(pl->descs[0])));
 		for (i=0;i<pl->nrofdevs;i++)
@@ -257,6 +262,7 @@ gp_port_library_list (GPPortInfoList *list)
 	{
 		nrofdevs = libusb_get_device_list (ctx, &devs);
 		if (!nrofdevs) {
+			libusb_free_device_list (devs, 1);
 			libusb_exit (ctx); /* should free all stuff above */
 			goto nodevices;
 		}
@@ -427,7 +433,7 @@ gp_libusb1_exit (GPPort *port)
 #ifdef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
 		if (port->pl->logfd >=0) close (port->pl->logfd);
 #endif
-		if (port->pl->nrofdevs) {
+		if (port->pl->devs) {
 #ifdef HAVE_LIBUSB_WRAP_SYS_DEVICE
 			if (!has_external_fd())
 #endif
