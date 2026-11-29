@@ -686,10 +686,17 @@ canon_serial_recv_msg (Camera *camera, unsigned char mtype, unsigned char dir, u
 				return NULL;
 			}
 			if (msg_pos + len > msg_size || !msg) {
-				msg_size *= 2;
-				msg = realloc (msg, msg_size);
-				if (!msg)
+				unsigned char *new_msg;
+				int new_size = msg_size;
+
+				do
+					new_size *= 2;
+				while (msg_pos + len > new_size);
+				new_msg = realloc (msg, new_size);
+				if (!new_msg)
 					return NULL;
+				msg = new_msg;
+				msg_size = new_size;
 			}
 			memcpy (msg + msg_pos, frag, len);
 			msg_pos += len;
@@ -1055,6 +1062,7 @@ canon_serial_get_file (Camera *camera, const char *name, unsigned int *length, G
 		}
 		msg = canon_serial_recv_msg (camera, 0x1, 0x21, &len, context);
 	}
+	gp_context_progress_stop (context, id);
 	free (file);
 	file = NULL;
 	return NULL;
@@ -1122,7 +1130,7 @@ canon_serial_get_dirents (Camera *camera, unsigned char **dirent_data,
 	 * of this command, do not copy them
 	 */
 	memcpy (data, p + 5, (*dirents_length - 5));
-	total_size = *dirents_length;
+	total_size = *dirents_length - 5;
 
 	/* p[4] indicates this is not the last packet,
 	 * read additional packets until there are no more
@@ -1147,7 +1155,7 @@ canon_serial_get_dirents (Camera *camera, unsigned char **dirent_data,
 		/* the first five bytes is only for the RS232 implementation,
 		 * don't count them when checking dirent size
 		 */
-		if (*dirents_length - 5 < CANON_MINIMUM_DIRENT_SIZE) {
+		if (*dirents_length < 5 + CANON_MINIMUM_DIRENT_SIZE) {
 			gp_context_error (context,
 					  _("canon_serial_get_dirents: "
 					  "Truncated directory entry received"));
@@ -1206,6 +1214,7 @@ canon_serial_get_dirents (Camera *camera, unsigned char **dirent_data,
 	GP_DEBUG ("OK - this was last dirent");
 
 	*dirent_data = data;
+	*dirents_length = total_size;
 	return GP_OK;
 }
 
@@ -1322,7 +1331,9 @@ canon_serial_ready (Camera *camera, GPContext *context)
 		gp_context_error (context, _("Unrecognized response"));
 		return GP_ERROR;
 	}
-	strncpy (cam_id_str, (char *)pkt + 26, sizeof (cam_id_str) - 1);
+	/* copy the identification string, but only from the frame received */
+	snprintf (cam_id_str, sizeof (cam_id_str), "%.*s",
+		  len > 26 ? len - 26 : 0, (char *)pkt + 26);
 
 	GP_DEBUG ("cam_id_str : '%s'", cam_id_str);
 
@@ -1479,6 +1490,10 @@ canon_serial_get_thumbnail (Camera *camera, const char *name, unsigned char **da
 	}
 
 
+	if (total_file_size < 20) {
+		GP_DEBUG ("ERROR: response of %i bytes is too short", total_file_size);
+		return GP_ERROR;
+	}
 	total = le32atoh (msg + 4);
 	if (total > 2000000) {	/* 2 MB thumbnails ? unlikely ... */
 		gp_context_error (context, _("ERROR: %d is too big"), total);
@@ -1489,35 +1504,38 @@ canon_serial_get_thumbnail (Camera *camera, const char *name, unsigned char **da
 		perror ("malloc");
 		return GP_ERROR;
 	}
-	*length = total;
 
 	id = gp_context_progress_start (context, total, _("Getting thumbnail..."));
 	while (msg) {
 		if (total_file_size < 20 || le32atoh (msg)) {
-			return GP_ERROR;
+			break;
 		}
 		size = le32atoh (msg + 12);
 		if (le32atoh (msg + 8) != expect || expect + size > total
 		    || size > total_file_size - 20) {
 			GP_DEBUG ("ERROR: doesn't fit");
-			return GP_ERROR;
+			break;
 		}
 		memcpy (*data + expect, msg + 20, size);
 		expect += size;
 		gp_context_progress_update (context, id, expect);
 		if ((expect == total) != le32atoh (msg + 16)) {
 			GP_DEBUG ("ERROR: end mark != end of data");
-			return GP_ERROR;
+			break;
 		}
 		if (expect == total) {
 			/* We finished receiving the file. Parse the header and
 			   return just the thumbnail */
-			break;
+			gp_context_progress_stop (context, id);
+			*length = total;
+			return GP_OK;
 		}
 		msg = canon_serial_recv_msg (camera, 0x1, 0x21, &total_file_size, context);
 	}
 	gp_context_progress_stop (context, id);
-	return GP_OK;
+	free (*data);
+	*data = NULL;
+	return GP_ERROR;
 }
 
 /****************************************************************************

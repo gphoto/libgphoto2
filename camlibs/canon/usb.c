@@ -1044,10 +1044,10 @@ canon_usb_capture_dialogue (Camera *camera, unsigned int *return_length, int *ph
                                               payload, 9 );
         }
 
+        gp_port_set_timeout (camera->port, mstimeout);
         if ( buffer == NULL )
                 return NULL;
 
-        gp_port_set_timeout (camera->port, mstimeout);
         GP_DEBUG("canon_usb_capture_dialogue:"
                  " set camera port timeout back to %d seconds...", mstimeout / 1000 );
 
@@ -1529,6 +1529,12 @@ canon_usb_dialogue_full (Camera *camera, canonCommandIndex canon_funct, unsigned
                         GP_DEBUG ("canon_usb_dialogue_full: camera reports 0x%x bytes (0x%x total)",
                                   reported_length, reported_length+0x40 );
 
+                        if ( reported_length > sizeof (buffer) - 0x40 ) {
+                                GP_DEBUG ("canon_usb_dialogue_full: camera reports 0x%x bytes, "
+                                          "which won't fit in buffer of size %li!",
+                                          reported_length, (long)sizeof (buffer));
+                                return NULL;
+                        }
                         if ( reported_length > 0 && reported_length+0x40 != read_bytes ) {
                                 gp_log (GP_LOG_DEBUG, "canon/usb.c",
 					"canon_usb_dialogue:"
@@ -1622,17 +1628,23 @@ canon_usb_dialogue (Camera *camera, canonCommandIndex canon_funct, unsigned int 
                     unsigned int payload_length)
 {
 	unsigned char *buffer;
+	unsigned int length = 0;
 
-	buffer = canon_usb_dialogue_full (camera, canon_funct, return_length,
+	buffer = canon_usb_dialogue_full (camera, canon_funct, &length,
 					  payload, payload_length);
-
-	/* Remove the packet header from the response */
 	if (return_length)
-		*return_length = *return_length - 0x50;
-	if (buffer)
-		return buffer + 0x50;
-	else
+		*return_length = 0;
+	if (!buffer)
 		return NULL;
+
+	/* Remove the packet header from the response. Some remote
+	 * control subcommands return no data beyond the 0x40 bytes
+	 * read, which is shorter than the header: report no data
+	 * then (the buffer of canon_usb_dialogue_full() is large
+	 * enough and cleared, so the data pointer stays valid). */
+	if (return_length && length > 0x50)
+		*return_length = length - 0x50;
+	return buffer + 0x50;
 }
 
 
@@ -1695,10 +1707,6 @@ canon_usb_long_dialogue (Camera *camera, canonCommandIndex canon_funct, unsigned
 
         total_data_size = le32atoh (lpacket + 0x6);
 
-        if (display_status)
-                id = gp_context_progress_start (context, total_data_size,
-                                                _("Receiving data..."));
-
         if (max_data_size && (total_data_size > max_data_size)) {
                 GP_DEBUG ("canon_usb_long_dialogue: ERROR: Packet of size %i is too big "
                           "(max reasonable size specified is %i)", total_data_size,
@@ -1711,6 +1719,10 @@ canon_usb_long_dialogue (Camera *camera, canonCommandIndex canon_funct, unsigned
                           "ERROR: Could not allocate %i bytes of memory", total_data_size);
                 return GP_ERROR_NO_MEMORY;
         }
+
+        if (display_status)
+                id = gp_context_progress_start (context, total_data_size,
+                                                _("Receiving data..."));
 
         bytes_received = 0;
         while (bytes_received < total_data_size) {
@@ -1733,6 +1745,8 @@ canon_usb_long_dialogue (Camera *camera, canonCommandIndex canon_funct, unsigned
                                   bytes_read);
                         free (*data);
                         *data = NULL;
+                        if (display_status)
+                                gp_context_progress_stop (context, id);
 
                         /* here, it is an error to get 0 bytes from gp_port_read()
                          * too, but 0 is GP_OK so if bytes_read is 0 return GP_ERROR_CORRUPTED_DATA
@@ -2124,6 +2138,11 @@ canon_usb_set_file_attributes (Camera *camera, unsigned int attr_bits,
         unsigned char *res;
 
         GP_DEBUG ( "canon_usb_set_file_attributes()" );
+        if ( payload == NULL ) {
+                gp_context_error (context, _("Out of memory: %d bytes needed."),
+                                  payload_length );
+                return GP_ERROR_NO_MEMORY;
+        }
         GP_DEBUG ( "canon_usb_set_file_attributes(): payload is %d=0x%x bytes; string length is %d=0x%x",
                    payload_length, payload_length, (int)strlen(dir), (int)strlen(dir) );
         /* build payload :
@@ -2501,6 +2520,7 @@ canon_usb_list_all_dirs (Camera *camera, unsigned char **dirent_data,
                                   _("canon_usb_list_all_dirs: "
 				    "Couldn't fit payload into buffer, "
 				    "'%.96s' (truncated) too long."), disk_name);
+                free ( disk_name );
                 return GP_ERROR_BAD_PARAMETERS;
         }
         memset (payload, 0x00, sizeof (payload));

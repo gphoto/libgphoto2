@@ -514,7 +514,10 @@ canon_int_switch_camera_off (Camera *camera, GPContext *context)
 static int
 camera_exit (Camera *camera, GPContext *context)
 {
-	int res = 0;
+	int res = GP_OK;
+
+	if (!camera->pl)
+		return GP_OK;
 
 	if (camera->port->type == GP_PORT_USB)
 		canon_usb_unlock_keys (camera, context);
@@ -525,16 +528,17 @@ camera_exit (Camera *camera, GPContext *context)
 	if (camera->pl->remote_control) {
 		res = canon_int_end_remote_control (camera, context);
 		if (res != GP_OK)
-			return -1;
+			GP_DEBUG ("camera_exit: could not end remote control: %s",
+				  gp_result_as_string (res));
 	}
 
-	if (camera->pl) {
-		canon_int_switch_camera_off (camera, context);
-		free (camera->pl);
-		camera->pl = NULL;
-	}
+	canon_int_switch_camera_off (camera, context);
+	free (camera->pl->cached_drive);
+	free (camera->pl->directory_state);
+	free (camera->pl);
+	camera->pl = NULL;
 
-	return GP_OK;
+	return res;
 }
 
 /**
@@ -648,6 +652,7 @@ update_disk_cache (Camera *camera, GPContext *context)
 		return 1;
 	if (!check_readiness (camera, context))
 		return 0;
+	free (camera->pl->cached_drive);
 	camera->pl->cached_drive = canon_int_get_disk_name (camera, context);
 	if (!camera->pl->cached_drive) {
 		gp_context_error (context, _("Could not get disk name: %s"),
@@ -714,6 +719,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	unsigned char *data = NULL, *thumbdata = NULL;
 	const char *thumbname = NULL;
 	const char *audioname = NULL;
+	const char *canonfolder;
 	int ret;
 	unsigned int datalen;
 	char canon_path[300];
@@ -723,9 +729,12 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	char buf[32];
 
 	/* Assemble complete canon path into canon_path */
+	canonfolder = gphoto2canonpath (camera, folder, context);
+	if (canonfolder == NULL)
+		return GP_ERROR_BAD_PARAMETERS;
 	ret = snprintf (canon_path, sizeof (canon_path) - 3, "%s\\%s",
-			gphoto2canonpath (camera, folder, context), filename);
-	if (ret < 0) {
+			canonfolder, filename);
+	if (ret < 0 || ret >= (int)sizeof (canon_path) - 3) {
 		gp_context_error (context,
 				  _("Internal error #1 in get_file_func() (%s line %i)"),
 				  __FILE__, __LINE__);
@@ -771,18 +780,21 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 				 */
 				CameraFileInfo info;
 
-				gp_filesystem_get_info (fs, folder, filename, &info, context);
-				if ((info.file.permissions & GP_FILE_PERM_DELETE) == 0)
-					attr |= CANON_ATTR_WRITE_PROTECTED;
-				canon_int_set_file_attributes (camera, filename,
-							       gphoto2canonpath (camera,
-										 folder,
-										 context),
-							       attr, context);
+				/* without the file information we would not know
+				 * whether to keep the file write protected */
+				if (gp_filesystem_get_info (fs, folder, filename, &info, context) == GP_OK) {
+					if ((info.file.permissions & GP_FILE_PERM_DELETE) == 0)
+						attr |= CANON_ATTR_WRITE_PROTECTED;
+					canonfolder = gphoto2canonpath (camera, folder, context);
+					if (canonfolder != NULL)
+						canon_int_set_file_attributes (camera, filename,
+									       canonfolder,
+									       attr, context);
 
-				/* we cannot easily retrieve it except by reading the directory */
-				if (info.file.fields & GP_FILE_INFO_MTIME)
-					gp_file_set_mtime (file, info.file.mtime);
+					/* we cannot easily retrieve it except by reading the directory */
+					if (info.file.fields & GP_FILE_INFO_MTIME)
+						gp_file_set_mtime (file, info.file.mtime);
+				}
 			}
 			break;
 
@@ -879,6 +891,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	if (datalen < 256) {
 		GP_DEBUG ("get_file_func: datalen < 256 (datalen = %i = 0x%x)", datalen,
 			  datalen);
+		free (data);
 		return GP_ERROR_CORRUPTED_DATA;
 	}
 
@@ -1027,7 +1040,6 @@ camera_summary (Camera *camera, CameraText *summary, GPContext *context)
 			  gp_result_as_string (res));
 	}
 
-	canon_int_set_time (camera, time (NULL), context);
 	res = canon_int_get_time (camera, &camera_time, context);
 
 	/* it's hard to get local time with DST portably... */
@@ -1080,6 +1092,10 @@ storage_info_func (
 	if (!check_readiness (camera, context))
 		return GP_ERROR_IO;
 
+	/* the cache is refreshed here; make update_disk_cache() fetch it
+	 * again should that fail */
+	camera->pl->cached_disk = 0;
+	free (camera->pl->cached_drive);
 	camera->pl->cached_drive = canon_int_get_disk_name (camera, context);
 	if (!camera->pl->cached_drive) {
 		gp_context_error (context, _("Could not get disk name: %s"),
@@ -1087,17 +1103,18 @@ storage_info_func (
 		return GP_ERROR_IO;
 	}
 	snprintf (root, sizeof (root), "%s\\", camera->pl->cached_drive);
-	canon_int_get_disk_name_info (camera, root, &camera->pl->cached_capacity,
-				    &camera->pl->cached_available, context);
+	if (canon_int_get_disk_name_info (camera, root, &camera->pl->cached_capacity,
+					  &camera->pl->cached_available, context) == GP_OK)
+		camera->pl->cached_disk = 1;
 
 	*sinfos = (CameraStorageInformation*) calloc (1, sizeof (CameraStorageInformation));
+	if (!*sinfos)
+		return GP_ERROR_NO_MEMORY;
 	*nrofsinfos = 1;
 	(*sinfos)->fields = GP_STORAGEINFO_BASE;
 	strcpy ((*sinfos)->basedir, "/");
-	if (camera->pl->cached_drive) {
-		(*sinfos)->fields = GP_STORAGEINFO_LABEL;
-		strcpy ((*sinfos)->basedir, camera->pl->cached_drive);
-	}
+	(*sinfos)->fields |= GP_STORAGEINFO_LABEL;
+	snprintf ((*sinfos)->label, sizeof ((*sinfos)->label), "%s", camera->pl->cached_drive);
 	(*sinfos)->fields |= GP_STORAGEINFO_MAXCAPACITY;
 	(*sinfos)->capacitykbytes = camera->pl->cached_capacity;
 	(*sinfos)->fields |= GP_STORAGEINFO_FREESPACEKBYTES;
@@ -1146,6 +1163,8 @@ delete_file_func (CameraFilesystem __unused__ *fs, const char *folder,
 	GP_DEBUG ("delete_file_func()");
 
 	_canonfolder = gphoto2canonpath (camera, folder, context);
+	if (_canonfolder == NULL || strlen (_canonfolder) >= sizeof (canonfolder))
+		return GP_ERROR_BAD_PARAMETERS;
 	strncpy (canonfolder, _canonfolder, sizeof (canonfolder) - 1);
 	canonfolder[sizeof (canonfolder) - 1] = 0;
 
@@ -1970,8 +1989,8 @@ camera_set_config (Camera *camera, CameraWidget *window, GPContext *context)
 
 	GP_DEBUG ("camera_set_config()");
 
-	gp_widget_get_child_by_label (window, _("Owner Name"), &w);
-	if (gp_widget_changed (w)) {
+	if (gp_widget_get_child_by_label (window, _("Owner Name"), &w) == GP_OK &&
+	    gp_widget_changed (w)) {
 		gp_widget_set_changed (w, 0);
 		gp_widget_get_value (w, &wvalue);
 		if (!check_readiness (camera, context)) {
@@ -1984,8 +2003,8 @@ camera_set_config (Camera *camera, CameraWidget *window, GPContext *context)
 		}
 	}
 
-	gp_widget_get_child_by_label (window, _("Capture Size Class"), &w);
-	if (gp_widget_changed (w)) {
+	if (gp_widget_get_child_by_label (window, _("Capture Size Class"), &w) == GP_OK &&
+	    gp_widget_changed (w)) {
 		gp_widget_set_changed (w, 0);
 		gp_widget_get_value (w, &wvalue);
 
@@ -2008,11 +2027,11 @@ camera_set_config (Camera *camera, CameraWidget *window, GPContext *context)
 	if (!camera->pl->remote_control) {
 		res = canon_int_start_remote_control (camera, context);
 		if (res != GP_OK)
-			return -1;
+			return res;
 	}
 
-	gp_widget_get_child_by_label (window, _("ISO Speed"), &w);
-	if (gp_widget_changed (w)) {
+	if (gp_widget_get_child_by_label (window, _("ISO Speed"), &w) == GP_OK &&
+	    gp_widget_changed (w)) {
 		gp_widget_set_changed (w, 0);
 		gp_widget_get_value (w, &wvalue);
 		if (!check_readiness (camera, context)) {
@@ -2041,8 +2060,8 @@ camera_set_config (Camera *camera, CameraWidget *window, GPContext *context)
 	}
 
 
-	gp_widget_get_child_by_label (window, _("Shooting mode"), &w);
-	if (gp_widget_changed (w)) {
+	if (gp_widget_get_child_by_label (window, _("Shooting mode"), &w) == GP_OK &&
+	    gp_widget_changed (w)) {
 		gp_widget_set_changed (w, 0);
 		gp_widget_get_value (w, &wvalue);
 		if (!check_readiness (camera, context)) {
@@ -2071,8 +2090,8 @@ camera_set_config (Camera *camera, CameraWidget *window, GPContext *context)
 	}
 
 
-	gp_widget_get_child_by_label (window, _("Shutter Speed"), &w);
-	if (gp_widget_changed (w)) {
+	if (gp_widget_get_child_by_label (window, _("Shutter Speed"), &w) == GP_OK &&
+	    gp_widget_changed (w)) {
 		gp_widget_set_changed (w, 0);
 		gp_widget_get_value (w, &wvalue);
 		if (!check_readiness (camera, context)) {
@@ -2100,8 +2119,8 @@ camera_set_config (Camera *camera, CameraWidget *window, GPContext *context)
 		}
 	}
 
-	gp_widget_get_child_by_label (window, _("Aperture"), &w);
-	if (gp_widget_changed (w)) {
+	if (gp_widget_get_child_by_label (window, _("Aperture"), &w) == GP_OK &&
+	    gp_widget_changed (w)) {
 		gp_widget_set_changed (w, 0);
 		gp_widget_get_value (w, &wvalue);
 		if (!check_readiness (camera, context)) {
@@ -2128,8 +2147,8 @@ camera_set_config (Camera *camera, CameraWidget *window, GPContext *context)
 			}
 		}
 	}
-	gp_widget_get_child_by_label (window, _("Exposure Compensation"), &w);
-	if (gp_widget_changed (w)) {
+	if (gp_widget_get_child_by_label (window, _("Exposure Compensation"), &w) == GP_OK &&
+	    gp_widget_changed (w)) {
 		unsigned char expbias;
 
 		gp_widget_set_changed (w, 0);
@@ -2159,8 +2178,8 @@ camera_set_config (Camera *camera, CameraWidget *window, GPContext *context)
 		}
 	}
 
-	gp_widget_get_child_by_label (window, _("Image Format"), &w);
-	if (gp_widget_changed (w)) {
+	if (gp_widget_get_child_by_label (window, _("Image Format"), &w) == GP_OK &&
+	    gp_widget_changed (w)) {
 		gp_widget_set_changed (w, 0);
 		gp_widget_get_value (w, &wvalue);
 		if (!check_readiness (camera, context)) {
@@ -2188,8 +2207,8 @@ camera_set_config (Camera *camera, CameraWidget *window, GPContext *context)
 		}
 	}
 
-	gp_widget_get_child_by_label (window, _("Focus Mode"), &w);
-	if (gp_widget_changed (w)) {
+	if (gp_widget_get_child_by_label (window, _("Focus Mode"), &w) == GP_OK &&
+	    gp_widget_changed (w)) {
 		gp_widget_set_changed (w, 0);
 		gp_widget_get_value (w, &wvalue);
 		if (!check_readiness (camera, context)) {
@@ -2218,8 +2237,8 @@ camera_set_config (Camera *camera, CameraWidget *window, GPContext *context)
 	}
 
 	/* Beep */
-	gp_widget_get_child_by_label (window, _("Beep"), &w);
-	if (gp_widget_changed (w)) {
+	if (gp_widget_get_child_by_label (window, _("Beep"), &w) == GP_OK &&
+	    gp_widget_changed (w)) {
 		gp_widget_set_changed (w, 0);
 		gp_widget_get_value (w, &wvalue);
 		if (!check_readiness (camera, context)) {
@@ -2251,8 +2270,8 @@ camera_set_config (Camera *camera, CameraWidget *window, GPContext *context)
 	/* DSLRs have only "Manual" Zoom */
 	if (camera->pl->md->id_str && !strstr(camera->pl->md->id_str, "EOS") && !strstr(camera->pl->md->id_str, "Rebel")) {
 		/* Zoom */
-		gp_widget_get_child_by_label (window, _("Zoom"), &w);
-		if (gp_widget_changed (w)) {
+		if (gp_widget_get_child_by_label (window, _("Zoom"), &w) == GP_OK &&
+		    gp_widget_changed (w)) {
 			float zoom;
 
 			gp_widget_set_changed (w, 0);
@@ -2269,8 +2288,8 @@ camera_set_config (Camera *camera, CameraWidget *window, GPContext *context)
 	}
 
 	/* Aperture */
-	gp_widget_get_child_by_label (window, _("Aperture"), &w);
-	if (gp_widget_changed (w)) {
+	if (gp_widget_get_child_by_label (window, _("Aperture"), &w) == GP_OK &&
+	    gp_widget_changed (w)) {
 		gp_widget_set_changed (w, 0);
 		gp_widget_get_value (w, &wvalue);
 		if (!check_readiness (camera, context)) {
@@ -2299,8 +2318,8 @@ camera_set_config (Camera *camera, CameraWidget *window, GPContext *context)
 	}
 
 	/* Flash mode */
-	gp_widget_get_child_by_label (window, _("Flash Mode"), &w);
-	if (gp_widget_changed (w)) {
+	if (gp_widget_get_child_by_label (window, _("Flash Mode"), &w) == GP_OK &&
+	    gp_widget_changed (w)) {
 		gp_widget_set_changed (w, 0);
 		gp_widget_get_value (w, &wvalue);
 		if (!check_readiness (camera, context)) {
@@ -2329,8 +2348,8 @@ camera_set_config (Camera *camera, CameraWidget *window, GPContext *context)
 	}
 
 
-	gp_widget_get_child_by_label (window, _("Synchronize camera date and time with PC"), &w);
-	if (gp_widget_changed (w)) {
+	if (gp_widget_get_child_by_label (window, _("Synchronize camera date and time with PC"), &w) == GP_OK &&
+	    gp_widget_changed (w)) {
 		gp_widget_set_changed (w, 0);
 		gp_widget_get_value (w, &wvalue);
 		if (!check_readiness (camera, context)) {
@@ -2344,8 +2363,8 @@ camera_set_config (Camera *camera, CameraWidget *window, GPContext *context)
 		}
 	}
 
-	gp_widget_get_child_by_label (window, _("List all files"), &w);
-	if (gp_widget_changed (w)) {
+	if (gp_widget_get_child_by_label (window, _("List all files"), &w) == GP_OK &&
+	    gp_widget_changed (w)) {
 		/* XXXXX mark CameraFS as dirty */
 		gp_widget_set_changed (w, 0);
 		gp_widget_get_value (w, &val);
@@ -2358,8 +2377,8 @@ camera_set_config (Camera *camera, CameraWidget *window, GPContext *context)
 	}
 
 #ifdef CANON_EXPERIMENTAL_UPLOAD
-	gp_widget_get_child_by_label (window, _("Keep filename on upload"), &w);
-	if (gp_widget_changed (w)) {
+	if (gp_widget_get_child_by_label (window, _("Keep filename on upload"), &w) == GP_OK &&
+	    gp_widget_changed (w)) {
 		gp_widget_set_changed (w, 0);
 		gp_widget_get_value (w, &camera->pl->upload_keep_filename);
 		GP_DEBUG ("New config value for \"Keep filename on upload\": %i",

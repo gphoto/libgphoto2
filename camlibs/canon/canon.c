@@ -683,18 +683,27 @@ canon_int_identify_camera (Camera *camera, GPContext *context)
                 GP_DEBUG ("canon_int_identify_camera: Unexpected length returned "
                           "(expected %i got %i); continuing.", 0x4c, len);
         }
+        if (len < 12) {
+                GP_DEBUG ("canon_int_identify_camera: response of %i bytes is too short", len);
+                return GP_ERROR_CORRUPTED_DATA;
+        }
 
         /* Store these values in our "camera" structure: */
         memcpy (camera->pl->firmwrev, (char *) msg + 8, 4);
-        strncpy (camera->pl->ident, (char *) msg + 12, 32);
+        /* the precision keeps snprintf() from reading past the response,
+         * which does not necessarily terminate the strings */
+        snprintf (camera->pl->ident, sizeof (camera->pl->ident), "%.*s",
+                  (int)(len - 12), (char *) msg + 12);
         if ( camera->pl->md->model != CANON_CLASS_6 )
-                strncpy (camera->pl->owner, (char *) msg + 44, 32);
+                snprintf (camera->pl->owner, sizeof (camera->pl->owner), "%.*s",
+                          len > 44 ? (int)(len - 44) : 0, (char *) msg + 44);
         else {
                 /* Need to get owner explicitly. */
                 msg = canon_usb_dialogue ( camera, CANON_USB_FUNCTION_GET_OWNER, &len, NULL, 0 );
                 if ( msg == NULL )
                         return GP_ERROR_OS_FAILURE;
-                strncpy (camera->pl->owner, (char *) msg + 4, 32);
+                snprintf (camera->pl->owner, sizeof (camera->pl->owner), "%.*s",
+                          len > 4 ? (int)(len - 4) : 0, (char *) msg + 4);
         }
 
 
@@ -863,7 +872,13 @@ canon_int_pack_control_subcmd (unsigned char *payload, unsigned int subcmd,
         }
 
         sprintf (desc, "%s", canon_usb_control_cmd[i].description);
+        /* some subcommands have no known length (yet), they cannot be sent */
         paysize = canon_usb_control_cmd[i].cmd_length - 0x10;
+        if (paysize < 0x04) {
+                GP_DEBUG ("canon_int_pack_control_subcmd: length of subcommand %s unknown",
+                          canon_usb_control_cmd[i].description);
+                return 0;
+        }
         memset (payload, 0, paysize);
         if (paysize >= 0x04) htole32a(payload,     canon_usb_control_cmd[i].subcmd);
         if (paysize >= 0x08) htole32a(payload+0x4, word0);
@@ -898,6 +913,8 @@ canon_int_do_control_command (Camera *camera, unsigned int subcmd, int a, int b)
 
         payloadlen = canon_int_pack_control_subcmd(payload, subcmd,
                                                    a, b, desc);
+        if ( payloadlen == 0 )
+                return GP_ERROR_NOT_SUPPORTED;
         GP_DEBUG("%s++ with %x, %x", desc, a, b);
 
         if ( camera->pl->md->model == CANON_CLASS_6 ) {
@@ -1012,6 +1029,8 @@ canon_int_do_control_dialogue (Camera *camera, unsigned int subcmd, int a, int b
 
         payloadlen = canon_int_pack_control_subcmd (payload, subcmd,
                                                     a, b, desc);
+        if ( payloadlen == 0 )
+                return GP_ERROR_NOT_SUPPORTED;
         GP_DEBUG("%s++ with %x, %x", desc, a, b);
 
         status = canon_int_do_control_dialogue_payload (camera, payload,
@@ -1128,6 +1147,9 @@ canon_int_capture_preview (Camera *camera, unsigned char **data, unsigned int *l
 
         int photo_status;
 
+        *data = NULL;
+        *length = 0;
+
         /* Should we download the thumbnail, or the full image ? */
         if (camera->pl->capture_size == CAPTURE_FULL_IMAGE)
                 transfermode = REMOTE_CAPTURE_FULL_TO_PC;
@@ -1151,8 +1173,10 @@ canon_int_capture_preview (Camera *camera, unsigned char **data, unsigned int *l
                         gp_port_set_timeout (camera->port, 15000);
 
                         status = canon_int_start_remote_control (camera, context);
-                        if ( status < 0 )
+                        if ( status < 0 ) {
+                                gp_port_set_timeout (camera->port, mstimeout);
                                 return status;
+                        }
                 }
 
                 /*
@@ -1169,10 +1193,10 @@ canon_int_capture_preview (Camera *camera, unsigned char **data, unsigned int *l
                 status = canon_int_do_control_command (camera,
                                                        CANON_USB_CONTROL_SET_TRANSFER_MODE,
                                                        0x04, transfermode);
+                gp_port_set_timeout (camera->port, mstimeout);
                 if ( status < 0 )
                         return status;
 
-                gp_port_set_timeout (camera->port, mstimeout);
                 GP_DEBUG("canon_int_capture_preview: set camera port timeout back to %d seconds...", mstimeout / 1000 );
 
                 /* Get release parameters a couple of times, just to
@@ -1202,8 +1226,10 @@ canon_int_capture_preview (Camera *camera, unsigned char **data, unsigned int *l
                    Can't use normal "canon_int_do_control_command", as
                    we must read the interrupt pipe before the response
                    comes back for this command. */
-                *data = canon_usb_capture_dialogue ( camera, &return_length, &photo_status, context );
-                if ( *data == NULL ) {
+                /* The response points into a static buffer: it only tells
+                   whether the capture succeeded, the image is downloaded
+                   into @data below. */
+                if ( canon_usb_capture_dialogue ( camera, &return_length, &photo_status, context ) == NULL ) {
                         /* Try to leave camera in a usable state. */
                         canon_int_end_remote_control (camera, context);
 
@@ -1237,6 +1263,9 @@ canon_int_capture_preview (Camera *camera, unsigned char **data, unsigned int *l
                                 if ( status < 0 ) {
                                         GP_DEBUG ( "canon_int_capture_preview:"
                                                    " secondary image download failed, status= %i", status );
+                                        free (*data);
+                                        *data = NULL;
+                                        *length = 0;
                                         return status;
                                 }
 
@@ -1260,6 +1289,11 @@ canon_int_capture_preview (Camera *camera, unsigned char **data, unsigned int *l
 
                 }
 
+                if ( *data == NULL ) {
+                        GP_DEBUG ( "canon_int_capture_preview:"
+                                   " the camera reported no image to download" );
+                        return GP_ERROR_CORRUPTED_DATA;
+                }
                 break;
         case GP_PORT_SERIAL:
                 return GP_ERROR_NOT_SUPPORTED;
@@ -1268,6 +1302,24 @@ canon_int_capture_preview (Camera *camera, unsigned char **data, unsigned int *l
         }
 
         return GP_OK;
+}
+
+/*
+ * Returns the length of the directory entry at @entry, or 0 if the
+ * entry, including the terminating NUL byte of its name, does not fit
+ * in the data ending at @end.
+ */
+static size_t
+canon_dirent_length (const char *entry, const char *end)
+{
+        const char *nul;
+
+        if (entry > end || end - entry < CANON_MINIMUM_DIRENT_SIZE)
+                return 0;
+        nul = memchr (entry + CANON_DIRENT_NAME, 0, end - entry - CANON_DIRENT_NAME);
+        if (nul == NULL)
+                return 0;
+        return nul + 1 - entry;
 }
 
 /**
@@ -1292,6 +1344,10 @@ void canon_int_find_new_image (
 		CameraFilePath *path )
 {
         char *old_entry = (char *)initial_state, *new_entry = (char *)final_state;
+        const char *old_end = old_entry + initial_state_length;
+        const char *new_end = new_entry + final_state_length;
+        const char *gphoto_folder;
+        size_t old_length, new_length;
 
         /* Set default path name */
         strncpy ( path->name, _("*UNKNOWN*"), sizeof(path->name) );
@@ -1299,8 +1355,8 @@ void canon_int_find_new_image (
 
         path->folder[0] = 0; /* Start with null pathname string. */
         GP_DEBUG ( "canon_int_find_new_image: starting directory compare" );
-        while ( (((new_entry - (char*)final_state) < final_state_length) &&
-		((old_entry - (char*)initial_state) < initial_state_length)) &&
+        while ( (new_length = canon_dirent_length ( new_entry, new_end )) != 0 &&
+		(old_length = canon_dirent_length ( old_entry, old_end )) != 0 &&
 		(	le16atoh ( old_entry + CANON_DIRENT_ATTRS ) != 0 ||
 			le32atoh ( old_entry + CANON_DIRENT_SIZE ) != 0 ||
 			le32atoh ( old_entry + CANON_DIRENT_TIME ) != 0
@@ -1327,8 +1383,13 @@ void canon_int_find_new_image (
                         if ( is_image ( new_name ) ) {
                                 /* Yup, we'll assume that this is the new image. */
                                 GP_DEBUG ( "  Found our new image file" );
-                                strncpy ( path->name, new_name, sizeof(path->name) );
-                                strncpy ( path->folder, canon2gphotopath ( camera, path->folder ), sizeof(path->folder) );
+                                strncpy ( path->name, new_name, sizeof(path->name) - 1 );
+                                path->name[sizeof(path->name) - 1] = 0;
+                                gphoto_folder = canon2gphotopath ( camera, path->folder );
+                                if ( gphoto_folder == NULL )
+                                        gphoto_folder = "";
+                                strncpy ( path->folder, gphoto_folder, sizeof(path->folder) - 1 );
+                                path->folder[sizeof(path->folder) - 1] = 0;
 
 				/* FIXME: Marcus: make it less large effort... */
 				gp_filesystem_reset (camera->fs);
@@ -1361,16 +1422,16 @@ void canon_int_find_new_image (
                                 if ( le16atoh ( new_entry+CANON_DIRENT_ATTRS ) & CANON_ATTR_RECURS_ENT_DIR ) {
                                         if ( !strcmp ( "..", new_name ) ) {
                                                 /* Pop out of this directory */
-                                                char *local_dir = strrchr(path->folder,'\\') + 1;
+                                                char *local_dir = strrchr(path->folder,'\\');
                                                 /* The EOS 350D has
                                                  * ".." entries right
                                                  * up to the root, so
                                                  * we need to avoid
                                                  * dereferencing a
                                                  * null pointer. */
-                                                if ( local_dir != NULL && local_dir > path->folder ) {
-                                                        GP_DEBUG ( "Leaving directory \"%s\"", local_dir );
-                                                        local_dir[-1] = 0;
+                                                if ( local_dir != NULL ) {
+                                                        GP_DEBUG ( "Leaving directory \"%s\"", local_dir + 1 );
+                                                        *local_dir = 0;
                                                 }
                                                 else
                                                         GP_DEBUG ( "Leaving top directory" );
@@ -1389,7 +1450,7 @@ void canon_int_find_new_image (
                                                                   sizeof(path->folder) - strlen(path->folder) - 1 );
                                         }
                                 }
-                                new_entry += CANON_MINIMUM_DIRENT_SIZE + strlen ( new_entry+CANON_DIRENT_NAME );
+                                new_entry += new_length;
                         }
                 }
                 else {
@@ -1401,16 +1462,16 @@ void canon_int_find_new_image (
                                    time, and name "..". */
                                 if ( !strcmp ( "..", old_name ) ) {
                                         /* Pop out of this directory */
-                                        char *local_dir = strrchr(path->folder,'\\') + 1;
+                                        char *local_dir = strrchr(path->folder,'\\');
                                         /* The EOS 350D has
                                          * ".." entries right
                                          * up to the root, so
                                          * we need to avoid
                                          * dereferencing a
                                          * null pointer. */
-                                        if ( local_dir != NULL && local_dir > path->folder ) {
-                                                GP_DEBUG ( "Leaving directory \"%s\"", local_dir );
-                                                local_dir[-1] = 0;
+                                        if ( local_dir != NULL ) {
+                                                GP_DEBUG ( "Leaving directory \"%s\"", local_dir + 1 );
+                                                *local_dir = 0;
                                         }
                                         else
                                                 GP_DEBUG ( "Leaving top directory" );
@@ -1429,8 +1490,8 @@ void canon_int_find_new_image (
                                 }
                         }
                         /* Move to next entry */
-                        new_entry += CANON_MINIMUM_DIRENT_SIZE + strlen ( new_entry+CANON_DIRENT_NAME );
-                        old_entry += CANON_MINIMUM_DIRENT_SIZE + strlen ( old_entry+CANON_DIRENT_NAME );
+                        new_entry += new_length;
+                        old_entry += old_length;
                 }
         }
 }
@@ -1498,6 +1559,7 @@ canon_int_capture_image (Camera *camera, CameraFilePath *path,
                 if (!camera->pl->remote_control) {
                         status = canon_int_start_remote_control (camera, context);
                         if ( status < 0 ) {
+                                gp_port_set_timeout (camera->port, mstimeout);
 				free ( initial_state );
                                 return status;
 			}
@@ -1517,13 +1579,13 @@ canon_int_capture_image (Camera *camera, CameraFilePath *path,
                 status = canon_int_do_control_command (camera,
                                                        CANON_USB_CONTROL_SET_TRANSFER_MODE,
                                                        0x04, transfermode);
+                gp_port_set_timeout (camera->port, mstimeout);
                 if ( status < 0 ) {
                         canon_int_end_remote_control (camera, context);
 			free ( initial_state );
                         return status;
                 }
 
-                gp_port_set_timeout (camera->port, mstimeout);
                 GP_DEBUG("canon_int_capture_image: set camera port timeout back to %d seconds...", mstimeout / 1000 );
 
                 /* Get release parameters a couple of times, just to
@@ -2814,6 +2876,19 @@ canon_int_get_disk_name (Camera *camera, GPContext *context)
                                           "failed! returned %i", res);
                                 return NULL;
                         }
+                        /* the camera does not necessarily terminate the name */
+                        {
+                                unsigned char *name = realloc (msg, len + 1);
+
+                                if (name == NULL) {
+                                        GP_DEBUG ("canon_int_get_disk_name: could not allocate "
+                                                  "memory to hold response");
+                                        free (msg);
+                                        return NULL;
+                                }
+                                name[len] = '\0';
+                                msg = name;
+                        }
                         break;
                 case GP_PORT_SERIAL:
                         msg = canon_serial_dialogue (camera, context, 0x0a, 0x11, &len, NULL);
@@ -2826,13 +2901,20 @@ canon_int_get_disk_name (Camera *camera, GPContext *context)
                                 return NULL;    /* should be GP_ERROR_CORRUPTED_DATA */
 
                         /* this is correct even though it looks a bit funny. canon_serial_dialogue()
-                         * has a static buffer, strdup() part of that buffer and return to our caller.
+                         * has a static buffer, copy the name from that buffer and return it to
+                         * our caller. The name is not necessarily terminated within the response.
                          */
-                        msg = (unsigned char *)strdup ((char *)msg + 4);        /* @@@ should check length */
-                        if ( msg == NULL ) {
-                                GP_DEBUG ("canon_int_get_disk_name: could not allocate "
-                                          "memory to hold response");
-                                return NULL;
+                        {
+                                unsigned char *name = malloc (len - 4 + 1);
+
+                                if ( name == NULL ) {
+                                        GP_DEBUG ("canon_int_get_disk_name: could not allocate "
+                                                  "memory to hold response");
+                                        return NULL;
+                                }
+                                memcpy (name, msg + 4, len - 4);
+                                name[len - 4] = '\0';
+                                msg = name;
                         }
                         break;
                 GP_PORT_DEFAULT_RETURN (NULL)
@@ -2878,8 +2960,13 @@ canon_int_get_disk_name_info (Camera *camera, const char *name, int *capacity, i
                 case GP_PORT_USB:
                         if ( camera->pl->md->model == CANON_CLASS_6 ) {
                                 /* Newer protocol uses a different code, but with same response. */
-                                strncpy ( name_local, name, sizeof(name_local) );
-                                len = strlen(name_local);
+                                len = strlen (name);
+                                if ( len == 0 || len >= sizeof(name_local) ) {
+                                        GP_DEBUG ("canon_int_get_disk_name_info: "
+                                                  "invalid disk name '%s'", name);
+                                        return GP_ERROR_BAD_PARAMETERS;
+                                }
+                                memcpy ( name_local, name, len + 1 );
                                 if ( name_local[len-1] == '\\' )
                                         name_local[len-1] = 0;
                                 msg = canon_usb_dialogue (camera, CANON_USB_FUNCTION_DISK_INFO_2, &len,
@@ -3017,13 +3104,13 @@ canon2gphotopath (Camera __unused__ *camera, const char *path)
         static char tmp[2000];
         char *p;
 
-        if (!((path[1] == ':') && (path[2] == '\\'))) {
+        if (!(path[0] && (path[1] == ':') && (path[2] == '\\'))) {
                 GP_DEBUG ("canon2gphotopath called on invalid canon path '%s'", path);
                 return NULL;
         }
 
-        /* 3 is D: plus NULL byte */
-        if (strlen (path) - 3 > sizeof (tmp)) {
+        /* the drive name "D:" is dropped, the NUL byte has to fit too */
+        if (strlen (path + 2) >= sizeof (tmp)) {
                 GP_DEBUG ("canon2gphotopath called on too long canon path (%li bytes): %s",
                           (long)(strlen (path)), path);
                 return NULL;
@@ -3081,6 +3168,25 @@ debug_fileinfo (CameraFileInfo * info)
         GP_DEBUG ("</CameraFileInfo>");
 }
 
+/*
+ * Returns the offset of the local time from UTC, in seconds. The clock of
+ * the camera runs on local time, see canon_int_set_time().
+ */
+static long
+canon_local_utc_offset (void)
+{
+        time_t now = time (NULL);
+        struct tm *tm = localtime (&now);
+
+#ifdef HAVE_TM_GMTOFF
+        return tm ? tm->tm_gmtoff : 0;
+#else
+        /* localtime() sets timezone */
+        (void) tm;
+        return -timezone;
+#endif
+}
+
 /**
  * canon_int_list_directory:
  * @camera: Camera to access
@@ -3128,6 +3234,7 @@ canon_int_list_directory (Camera *camera, const char *folder, CameraList *list,
         unsigned int dirents_length;
         unsigned char *dirent_data = NULL;
         unsigned char *end_of_data, *temp_ch, *pos;
+        long utc_offset;
         const char *canonfolder = gphoto2canonpath (camera, folder, context);
         int list_files = ((flags & CANON_LIST_FILES) != 0);
         int list_folders = ((flags & CANON_LIST_FOLDERS) != 0);
@@ -3175,9 +3282,6 @@ canon_int_list_directory (Camera *camera, const char *folder, CameraList *list,
          * dirent which is actually the first one we are interested
          * in
          */
-        GP_DEBUG ("canon_int_list_directory: Camera directory listing for directory '%s'",
-                  dirent_data + CANON_DIRENT_NAME);
-
         for (pos = dirent_data + CANON_DIRENT_NAME; pos < end_of_data && *pos != 0; pos++)
                 /* do nothing */ ;
         if (pos == end_of_data || *pos != 0) {
@@ -3188,9 +3292,15 @@ canon_int_list_directory (Camera *camera, const char *folder, CameraList *list,
                 dirent_data = NULL;
                 return GP_ERROR_CORRUPTED_DATA;
         }
+        GP_DEBUG ("canon_int_list_directory: Camera directory listing for directory '%s'",
+                  dirent_data + CANON_DIRENT_NAME);
+
         pos++;                  /* skip NULL byte terminating directory name */
 
         /* we are now positioned at the first interesting dirent */
+
+        /* the offset does not change while reading the listing */
+        utc_offset = canon_local_utc_offset ();
 
         /* This is the main loop, for every directory entry returned */
         while (pos < end_of_data) {
@@ -3202,35 +3312,6 @@ canon_int_list_directory (Camera *camera, const char *folder, CameraList *list,
                 size_t dirent_name_len; /* length of dirent_name */
                 size_t dirent_ent_size; /* size of dirent in octets */
                 uint32_t tmp_time;
-                time_t date;
-                struct tm *tm;
-
-                dirent_attrs = le16atoh (pos + CANON_DIRENT_ATTRS);
-                dirent_file_size = le32atoh (pos + CANON_DIRENT_SIZE);
-                dirent_name = pos + CANON_DIRENT_NAME;
-
-                /* see canon_int_set_time() for timezone handling */
-                tmp_time = le32atoh (pos + CANON_DIRENT_TIME);
-                if (tmp_time != 0) {
-                        /* FIXME: I just want the tm_gmtoff/timezone info */
-                        date = time(NULL);
-                        tm   = localtime (&date);
-#ifdef HAVE_TM_GMTOFF
-                        dirent_time = tmp_time - tm->tm_gmtoff;
-                        GP_DEBUG ("canon_int_list_directory: converted %ld to UTC %ld (tm_gmtoff is %ld)",
-                                (long)tmp_time, (long)dirent_time, (long)tm->tm_gmtoff);
-#else
-                        dirent_time = tmp_time + timezone;
-                        GP_DEBUG ("canon_int_list_directory: converted %ld to UTC %ld (timezone is %ld)",
-                                (long)tmp_time, (long)dirent_time, (long)timezone);
-#endif
-                } else {
-                        dirent_time = tmp_time;
-                }
-
-                is_dir = ((dirent_attrs & CANON_ATTR_NON_RECURS_ENT_DIR) != 0)
-                        || ((dirent_attrs & CANON_ATTR_RECURS_ENT_DIR) != 0);
-                is_file = !is_dir;
 
                 gp_log (GP_LOG_DATA, "canon/canon.c",
                         "canon_int_list_directory: "
@@ -3273,6 +3354,24 @@ canon_int_list_directory (Camera *camera, const char *folder, CameraList *list,
                         dirent_data = NULL;
                         return GP_ERROR_CORRUPTED_DATA;
                 }
+
+                dirent_attrs = le16atoh (pos + CANON_DIRENT_ATTRS);
+                dirent_file_size = le32atoh (pos + CANON_DIRENT_SIZE);
+                dirent_name = pos + CANON_DIRENT_NAME;
+
+                /* see canon_int_set_time() for timezone handling */
+                tmp_time = le32atoh (pos + CANON_DIRENT_TIME);
+                if (tmp_time != 0) {
+                        dirent_time = tmp_time - utc_offset;
+                        GP_DEBUG ("canon_int_list_directory: converted %ld to UTC %ld (UTC offset is %ld)",
+                                (long)tmp_time, (long)dirent_time, utc_offset);
+                } else {
+                        dirent_time = tmp_time;
+                }
+
+                is_dir = ((dirent_attrs & CANON_ATTR_NON_RECURS_ENT_DIR) != 0)
+                        || ((dirent_attrs & CANON_ATTR_RECURS_ENT_DIR) != 0);
+                is_file = !is_dir;
 
                 /* Check end of this dirent, 10 is to skip over
                  * 2    attributes + 0x00
@@ -3564,10 +3663,11 @@ canon_int_delete_file (Camera *camera, const char *name, const char *dir, GPCont
 
         switch (camera->port->type) {
                 case GP_PORT_USB:
-                        memcpy (payload, dir, strlen (dir) + 1);
+                        memset (payload, 0, sizeof (payload));
                         if ( camera->pl->md->model == CANON_CLASS_6 ) {
-                                char *ptr = (char *)payload + strlen(dir);
-                                char last_byte = dir[strlen(dir)-1];
+                                size_t dir_len = strlen (dir), name_len = strlen (name);
+                                int separator = dir_len == 0 ||
+                                        (dir[dir_len - 1] != '\\' && dir[dir_len - 1] != '/');
                                 /* Newer protocol uses a different
                                  * code and has different parameters:
                                  * - full path name together, rather than directory and file
@@ -3576,19 +3676,31 @@ canon_int_delete_file (Camera *camera, const char *name, const char *dir, GPCont
                                  *   payload
                                  * - directory name (again)
                                  * - 2 null bytes */
-                                if ( last_byte != '\\' && last_byte != '/' )
-                                        *ptr++ = '\\'; /* Need path separator between */
-                                memcpy ( ptr, name, 0x30 - strlen(dir) - 1 );
+                                if ( dir_len + separator + name_len >= 0x30 ) {
+                                        GP_DEBUG ( "canon_int_delete_file: "
+                                                   "path '%s' '%s' too long", dir, name );
+                                        return GP_ERROR_BAD_PARAMETERS;
+                                }
+                                memcpy (payload, dir, dir_len);
+                                if ( separator )
+                                        payload[dir_len] = '\\'; /* Need path separator between */
+                                memcpy ( payload + dir_len + separator, name, name_len );
 
-                                memcpy ( payload + 0x30, dir, 0x30 );
-                                payload_length = 0x30 + strlen(dir);
-                                if ( last_byte != '\\' && last_byte != '/' )
+                                memcpy ( payload + 0x30, dir, dir_len );
+                                payload_length = 0x30 + dir_len;
+                                if ( separator )
                                         payload[payload_length++] = '\\'; /* Need path separator at end of directory name */
 
                                 msg = canon_usb_dialogue (camera, CANON_USB_FUNCTION_DELETE_FILE_2, &len,
                                                           payload, payload_length);
                         }
                         else {
+                                if ( strlen (dir) + strlen (name) + 3 > sizeof (payload) ) {
+                                        GP_DEBUG ( "canon_int_delete_file: "
+                                                   "path '%s' '%s' too long", dir, name );
+                                        return GP_ERROR_BAD_PARAMETERS;
+                                }
+                                memcpy (payload, dir, strlen (dir) + 1);
                                 memcpy (payload + strlen (dir) + 1, name, strlen (name) + 1);
                                 payload_length = strlen (dir) + strlen (name) + 2;
                                 payload[payload_length++] = 0; /* Double NUL to end command */
@@ -3699,6 +3811,7 @@ canon_int_get_info_func (Camera *camera, const char *folder,
         unsigned int dirents_length;
         unsigned char *dirent_data = NULL;
         unsigned char *end_of_data, *temp_ch, *pos;
+        long utc_offset;
         const char *canonfolder = gphoto2canonpath (camera, folder, context);
 
         GP_DEBUG ("BEGIN canon_int_get_info_func() folder '%s' aka '%s' filename %s", folder, canonfolder, filename);
@@ -3742,9 +3855,6 @@ canon_int_get_info_func (Camera *camera, const char *folder,
          * dirent which is actually the first one we are interested
          * in
          */
-        GP_DEBUG ("canon_int_get_info_func: Camera directory listing for directory '%s'",
-                  dirent_data + CANON_DIRENT_NAME);
-
         for (pos = dirent_data + CANON_DIRENT_NAME; pos < end_of_data && *pos != 0; pos++)
                 /* do nothing */ ;
         if (pos == end_of_data || *pos != 0) {
@@ -3754,9 +3864,15 @@ canon_int_get_info_func (Camera *camera, const char *folder,
                 dirent_data = NULL;
                 return GP_ERROR_CORRUPTED_DATA;
         }
+        GP_DEBUG ("canon_int_get_info_func: Camera directory listing for directory '%s'",
+                  dirent_data + CANON_DIRENT_NAME);
+
         pos++;                  /* skip NULL byte terminating directory name */
 
         /* we are now positioned at the first interesting dirent */
+
+        /* the offset does not change while reading the listing */
+        utc_offset = canon_local_utc_offset ();
 
         /* This is the main loop, for every directory entry returned */
         while (pos < end_of_data) {
@@ -3768,35 +3884,6 @@ canon_int_get_info_func (Camera *camera, const char *folder,
                 size_t dirent_name_len; /* length of dirent_name */
                 size_t dirent_ent_size; /* size of dirent in octets */
                 uint32_t tmp_time;
-                time_t date;
-                struct tm *tm;
-
-                dirent_attrs = le16atoh (pos + CANON_DIRENT_ATTRS);
-                dirent_file_size = le32atoh (pos + CANON_DIRENT_SIZE);
-                dirent_name = pos + CANON_DIRENT_NAME;
-
-                /* see canon_int_set_time() for timezone handling */
-                tmp_time = le32atoh (pos + CANON_DIRENT_TIME);
-                if (tmp_time != 0) {
-                        /* FIXME: I just want the tm_gmtoff/timezone info */
-                        date = time(NULL);
-                        tm   = localtime (&date);
-#ifdef HAVE_TM_GMTOFF
-                        dirent_time = tmp_time - tm->tm_gmtoff;
-                        GP_DEBUG ("canon_int_get_info_func: converted %ld to UTC %ld (tm_gmtoff is %ld)",
-                                (long)tmp_time, (long)dirent_time, (long)tm->tm_gmtoff);
-#else
-                        dirent_time = tmp_time + timezone;
-                        GP_DEBUG ("canon_int_get_info_func: converted %ld to UTC %ld (timezone is %ld)",
-                                (long)tmp_time, (long)dirent_time, (long)timezone);
-#endif
-                } else {
-                        dirent_time = tmp_time;
-                }
-
-                is_dir = ((dirent_attrs & CANON_ATTR_NON_RECURS_ENT_DIR) != 0)
-                        || ((dirent_attrs & CANON_ATTR_RECURS_ENT_DIR) != 0);
-                is_file = !is_dir;
 
                 gp_log (GP_LOG_DATA, "canon/canon.c",
                         "canon_int_get_info_func: "
@@ -3837,6 +3924,24 @@ canon_int_get_info_func (Camera *camera, const char *folder,
                         dirent_data = NULL;
                         return GP_ERROR_CORRUPTED_DATA;
                 }
+
+                dirent_attrs = le16atoh (pos + CANON_DIRENT_ATTRS);
+                dirent_file_size = le32atoh (pos + CANON_DIRENT_SIZE);
+                dirent_name = pos + CANON_DIRENT_NAME;
+
+                /* see canon_int_set_time() for timezone handling */
+                tmp_time = le32atoh (pos + CANON_DIRENT_TIME);
+                if (tmp_time != 0) {
+                        dirent_time = tmp_time - utc_offset;
+                        GP_DEBUG ("canon_int_get_info_func: converted %ld to UTC %ld (UTC offset is %ld)",
+                                (long)tmp_time, (long)dirent_time, utc_offset);
+                } else {
+                        dirent_time = tmp_time;
+                }
+
+                is_dir = ((dirent_attrs & CANON_ATTR_NON_RECURS_ENT_DIR) != 0)
+                        || ((dirent_attrs & CANON_ATTR_RECURS_ENT_DIR) != 0);
+                is_file = !is_dir;
 
                 /* Check end of this dirent, 10 is to skip over
                  * 2    attributes + 0x00
@@ -4009,6 +4114,13 @@ canon_int_extract_jpeg_thumb (unsigned char *data, const unsigned int datalen,
         *retdata = NULL;
         *retdatalen = 0;
 
+        if (datalen < 10) {
+                gp_context_error (context, _("Could not extract JPEG "
+                                             "thumbnail from data: Data is too short"));
+                GP_DEBUG ("canon_int_extract_jpeg_thumb: only %i bytes of data", datalen);
+                return GP_ERROR_CORRUPTED_DATA;
+        }
+
         if (data[0] == JPEG_ESC || data[1] == JPEG_BEG) {
                 GP_DEBUG ("canon_int_extract_jpeg_thumb: this is a JFIF file.");
 
@@ -4050,7 +4162,7 @@ canon_int_extract_jpeg_thumb (unsigned char *data, const unsigned int datalen,
                 memcpy (*retdata, data + thumbstart, thumbsize);
                 *retdatalen = thumbsize;
         }
-        else if ( !strcmp ( (char *)data, "II*" ) && data[8] == 'C' && data[9] == 'R' ) {
+        else if ( !memcmp ( data, "II*\0", 4 ) && data[8] == 'C' && data[9] == 'R' ) {
 
                 /* This is a valid EXIF file; we need to sort through
                  * to get the JPEG thumbnail. */
@@ -4065,19 +4177,29 @@ canon_int_extract_jpeg_thumb (unsigned char *data, const unsigned int datalen,
                  * JPEG thumbnail and just fetch the thumbnail to get
                  * the EXIF data. */
                 unsigned int n_tags;
-                int ifd0_offset, ifd1_offset;
-                int jpeg_offset = -1, jpeg_size = -1;
+                unsigned int ifd0_offset, ifd1_offset;
+                unsigned int jpeg_offset = 0, jpeg_size = 0;
+                int have_jpeg_offset = 0, have_jpeg_size = 0;
 
                 GP_DEBUG ( "canon_int_extract_jpeg_thumb: this is from a CR2 file.");
-                dump_hex ( stderr, data, 32 );
+                dump_hex ( stderr, data, datalen < 32 ? datalen : 32 );
                 ifd0_offset = exif_get_long ( data+4, EXIF_BYTE_ORDER_INTEL );
                 GP_DEBUG ( "canon_int_extract_jpeg_thumb: IFD 0 at 0x%x", ifd0_offset );
+                if ( ifd0_offset > datalen - 2 )
+                        goto cr2_corrupted;
                 n_tags = exif_get_short ( data+ifd0_offset, EXIF_BYTE_ORDER_INTEL );
                 GP_DEBUG ( "canon_int_extract_jpeg_thumb: %d tags in IFD 0", n_tags );
+                /* the IFD is followed by the 4 byte offset of the next one */
+                if ( 12*n_tags + 4 > datalen - 2 - ifd0_offset )
+                        goto cr2_corrupted;
                 ifd1_offset = exif_get_long ( data + ifd0_offset + 2 + 12*n_tags, EXIF_BYTE_ORDER_INTEL );
                 GP_DEBUG ( "canon_int_extract_jpeg_thumb: IFD 1 at 0x%x", ifd1_offset );
+                if ( ifd1_offset > datalen - 2 )
+                        goto cr2_corrupted;
                 n_tags = exif_get_short ( data+ifd1_offset, EXIF_BYTE_ORDER_INTEL );
                 GP_DEBUG ( "canon_int_extract_jpeg_thumb: %d tags in IFD 1", n_tags );
+                if ( 12*n_tags > datalen - 2 - ifd1_offset )
+                        goto cr2_corrupted;
 
                 /* Now go through IFD 1 and find the two tags we need. */
                 for ( i=0; i<n_tags; i++ ) {
@@ -4088,11 +4210,13 @@ canon_int_extract_jpeg_thumb (unsigned char *data, const unsigned int datalen,
                         switch ( tag ) {
                         case EXIF_TAG_JPEG_INTERCHANGE_FORMAT_LENGTH:
                                 jpeg_size = exif_get_long ( entry + 8, EXIF_BYTE_ORDER_INTEL );
+                                have_jpeg_size = 1;
                                 GP_DEBUG ( "canon_int_extract_jpeg_thumb: JPEG length is %d",
                                            jpeg_size );
                                 break;
                         case EXIF_TAG_JPEG_INTERCHANGE_FORMAT:
                                 jpeg_offset = exif_get_long ( entry + 8, EXIF_BYTE_ORDER_INTEL );
+                                have_jpeg_offset = 1;
                                 GP_DEBUG ( "canon_int_extract_jpeg_thumb: JPEG offset is 0x%x",
                                            jpeg_offset );
                                 break;
@@ -4100,20 +4224,38 @@ canon_int_extract_jpeg_thumb (unsigned char *data, const unsigned int datalen,
                                 break;
                         }
                 }
-                if ( jpeg_size < 0 || jpeg_offset < 0 ) {
+                if ( !have_jpeg_size || !have_jpeg_offset ) {
                         GP_DEBUG ( "canon_int_extract_jpeg_thumb: "
-                                   "missing a required tag: length=%d, offset=%d",
-                                   jpeg_size, jpeg_offset );
+                                   "missing a required tag: length=%s, offset=%s",
+                                   have_jpeg_size ? "found" : "missing",
+                                   have_jpeg_offset ? "found" : "missing" );
+                        return GP_ERROR_CORRUPTED_DATA;
+                }
+                if ( jpeg_size == 0 || jpeg_offset > datalen || jpeg_size > datalen - jpeg_offset ) {
+                        GP_DEBUG ( "canon_int_extract_jpeg_thumb: "
+                                   "JPEG image of %u bytes at 0x%x does not fit in %u bytes of data",
+                                   jpeg_size, jpeg_offset, datalen );
                         return GP_ERROR_CORRUPTED_DATA;
                 }
 
                 /* Now we should have enough to extract the thumbnail. */
                 GP_DEBUG ( "canon_int_extract_jpeg_thumb: %d bytes of JPEG image",
                             jpeg_size );
+                *retdata = malloc ( jpeg_size );
+                if ( !*retdata ) {
+                        GP_DEBUG ( "canon_int_extract_jpeg_thumb: could not allocate %u bytes of memory",
+                                   jpeg_size );
+                        return GP_ERROR_NO_MEMORY;
+                }
+                memcpy ( *retdata, data + jpeg_offset, jpeg_size );
                 *retdatalen = jpeg_size;
-                *retdata = malloc ( *retdatalen );
-                memcpy ( *retdata, data + jpeg_offset, *retdatalen );
-                dump_hex ( stderr, *retdata, 32 );
+                dump_hex ( stderr, *retdata, jpeg_size < 32 ? jpeg_size : 32 );
+                return GP_OK;
+
+        cr2_corrupted:
+                GP_DEBUG ( "canon_int_extract_jpeg_thumb: IFD does not fit in %u bytes of data",
+                           datalen );
+                return GP_ERROR_CORRUPTED_DATA;
 #else /* HAVE_LIBEXIF */
                 GP_DEBUG ( "canon_int_extract_jpeg_thumb: Can't grok thumbnail from a CR2 file without libexif");
                 return GP_ERROR_NOT_SUPPORTED;
