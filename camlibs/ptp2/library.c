@@ -3092,7 +3092,9 @@ get_mimetype (Camera *camera, CameraFile *file, uint16_t vendor_code)
 		if (object_formats[i].vendor_code && /* 0 means generic */
 		    (object_formats[i].vendor_code != vendor_code))
 			continue;
-		if (!strcmp(mimetype,object_formats[i].txt))
+		/* MIME types are case-insensitive (RFC 2045), while the table
+		 * isn't consistent about it either (e.g. audio/MP4A-LATM) */
+		if (!strcasecmp(mimetype,object_formats[i].txt))
 			return (object_formats[i].format_code);
 	}
 	GP_LOG_D ("Failed to find mime type for %s", mimetype);
