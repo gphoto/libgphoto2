@@ -496,6 +496,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	struct stat stbuf;
 	int fd, id;
 	off_t curread, toread;
+	const char *mime_type;
 	unsigned char *buf;
 #ifdef HAVE_LIBEXIF
 	ExifData *data;
@@ -520,6 +521,10 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 		fd = open (path,O_RDONLY);
 		if (fd == -1)
 			return GP_ERROR_IO_READ;
+		/* The same mime type as reported by get_info_func */
+		mime_type = get_mime_type (filename);
+		gp_file_set_mime_type (file,
+				       mime_type ? mime_type : GP_MIME_UNKNOWN);
 		break;
 #ifdef HAVE_LIBEXIF
 	case GP_FILE_TYPE_EXIF:
