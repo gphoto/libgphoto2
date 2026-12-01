@@ -7525,6 +7525,9 @@ ptp_get_property_description(PTPParams* params, uint32_t dpc)
 		const char *txt;
 	} ptp_device_properties_SONY[] = {
 		{PTP_DPC_WhiteBalance, N_("White Balance")},		/* 0x5005 */
+		{PTP_DPC_SONY_ImageIDNum, N_("Image ID")},		/* 0xD04B */
+		{PTP_DPC_SONY_ImageIDString, N_("Image ID String")},	/* 0xD04C */
+		{PTP_DPC_SONY_ImageIDNumSetting, N_("Image ID Setting")},	/* 0xD092 */
 		{PTP_DPC_SONY_ImageStabilization, N_("Image Stabilization")},/* 0xD0D9 */
 		{PTP_DPC_SONY_DPCCompensation, N_("DOC Compensation")},	/* 0xD200 */
 		{PTP_DPC_SONY_DRangeOptimize, N_("DRangeOptimize")},	/* 0xD201 */

@@ -8315,6 +8315,12 @@ static struct deviceproptableu8 sony_liveviewsettingeffect[] = {
 };
 GENERIC8TABLE(Sony_LiveViewSettingEffect,sony_liveviewsettingeffect)
 
+static struct deviceproptableu8 sony_imageid_setting[] = {
+	{ N_("Off"),	0x01, 0 },
+	{ N_("On"),	0x02, 0 },
+};
+GENERIC8TABLE(Sony_ImageIDSetting,sony_imageid_setting)
+
 static struct deviceproptableu8 sony_image_stabilization[] = {
 	{ N_("Off"),	0x01, 0 },
 	{ N_("On"),	0x02, 0 },
@@ -9748,6 +9754,57 @@ _put_STR_as_time(CONFIG_PUT_ARGS) {
 	propval->str = aprintf("%04d%02d%02dT%02d%02d%02d%s",
 			       pxtm->tm_year + 1900, pxtm->tm_mon + 1, pxtm->tm_mday, pxtm->tm_hour, pxtm->tm_min, pxtm->tm_sec,
 			       strchr(dpd->CurrentValue.str,'.') ? ".0" : "");
+	return (GP_OK);
+}
+
+/* Sony Image ID (0xD04B), a 64 bit number shown and taken as decimal text (or 0x... hex) */
+static int
+_get_Sony_ImageID(CONFIG_GET_ARGS) {
+	char buf[24];
+
+	if (dpd->DataType != PTP_DTC_UINT64)
+		return (GP_ERROR);
+	gp_widget_new (GP_WIDGET_TEXT, _(menu->label), widget);
+	gp_widget_set_name (*widget, menu->name);
+	sprintf (buf, "%llu", (unsigned long long)dpd->CurrentValue.u64);
+	gp_widget_set_value (*widget, buf);
+	return (GP_OK);
+}
+
+/* The camera keeps the value it holds when it writes the file, about half a second after the
+ * release, not the value at the exposure, so set it before the shot and keep it until the image is
+ * stored. It is only written while "imageidsetting" is On. */
+static int
+_put_Sony_ImageID(CONFIG_PUT_ARGS) {
+	const char		*value, *s;
+	unsigned long long	x = 0;
+	unsigned int		base = 10, d;
+
+	/* decimal digits only, or 0x and hex digits: no sign, spaces or octal, nothing above 64 bits */
+	CR (gp_widget_get_value (widget, &value));
+	if (!value)
+		return (GP_ERROR_BAD_PARAMETERS);
+	s = value;
+	if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
+		base = 16;
+		s += 2;
+	}
+	if (!*s)
+		return (GP_ERROR_BAD_PARAMETERS);
+	for (; *s; s++) {
+		if (*s >= '0' && *s <= '9')
+			d = *s - '0';
+		else if (base == 16 && *s >= 'a' && *s <= 'f')
+			d = *s - 'a' + 10;
+		else if (base == 16 && *s >= 'A' && *s <= 'F')
+			d = *s - 'A' + 10;
+		else
+			return (GP_ERROR_BAD_PARAMETERS);
+		if (x > (~0ULL - d) / base)
+			return (GP_ERROR_BAD_PARAMETERS);
+		x = x * base + d;
+	}
+	propval->u64 = x;
 	return (GP_OK);
 }
 
@@ -12836,6 +12893,9 @@ static struct submenu camera_settings_menu[] = {
 	{ N_("Beep Mode"),              "beep",                 PTP_DPC_CANON_BeepMode,             PTP_VENDOR_CANON,   PTP_DTC_UINT8,  _get_Canon_BeepMode,            _put_Canon_BeepMode },
 	{ N_("Image Comment"),          "imagecomment",         PTP_DPC_NIKON_ImageCommentString,   PTP_VENDOR_NIKON,   PTP_DTC_STR,    _get_STR,                       _put_STR },
 	{ N_("Image Comment"),          "imagecomment",         PTP_DPC_FUJI_Comment,               PTP_VENDOR_FUJI,    PTP_DTC_STR,    _get_STR,                       _put_STR },
+	{ N_("Image ID Setting"),       "imageidsetting",       PTP_DPC_SONY_ImageIDNumSetting,     PTP_VENDOR_SONY,    PTP_DTC_UINT8,  _get_Sony_ImageIDSetting,       _put_Sony_ImageIDSetting },
+	{ N_("Image ID"),               "imageid",              PTP_DPC_SONY_ImageIDNum,            PTP_VENDOR_SONY,    PTP_DTC_UINT64, _get_Sony_ImageID,              _put_Sony_ImageID },
+	{ N_("Image ID String"),        "imageidstring",        PTP_DPC_SONY_ImageIDString,         PTP_VENDOR_SONY,    PTP_DTC_STR,    _get_STR,                       _put_STR },
 	{ N_("Device Name"),            "devicename",           PTP_DPC_FUJI_DeviceName,            PTP_VENDOR_FUJI,    PTP_DTC_STR,    _get_STR,                       _put_STR },
 	{ N_("WLAN GUID"),              "guid",                 PTP_DPC_NIKON_GUID,                 PTP_VENDOR_NIKON,   PTP_DTC_STR,    _get_STR,                       _put_STR },
 	{ N_("Enable Image Comment"),   "imagecommentenable",   PTP_DPC_NIKON_ImageCommentEnable,   PTP_VENDOR_NIKON,   PTP_DTC_UINT8,  _get_Nikon_OnOff_UINT8,         _put_Nikon_OnOff_UINT8 },
