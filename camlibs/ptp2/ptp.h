@@ -3562,6 +3562,10 @@ typedef struct _PTPCanonEOSDeviceInfo {
 #define PTP_DPC_SONY_FocalDistanceInFeet		0xD005
 #define PTP_DPC_SONY_FocalDistanceUnitSetting		0xD006
 #define PTP_DPC_SONY_FocusModeSetting			0xD007
+/* Image ID: written to the MakerNote of the next pictures (tags 0x2042 and 0x2043) */
+#define PTP_DPC_SONY_ImageIDNum				0xD04B	/* UINT64 */
+#define PTP_DPC_SONY_ImageIDString			0xD04C	/* STR, up to 64 characters */
+#define PTP_DPC_SONY_ImageIDNumSetting			0xD092	/* 1 off, 2 on; needed by both */
 
 #define PTP_DPC_SONY_ImageStabilization			0xD0D9
 #define PTP_DPC_SONY_SilentMode				0xD0DB
