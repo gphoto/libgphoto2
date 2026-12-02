@@ -1372,14 +1372,8 @@ gp_filesystem_name (CameraFilesystem *fs, const char *folder, int filenumber,
 	CR (find_folder (fs, folder, &f, context));
 
 	file = f->files;
-	count = 0;
-	while (file) {
-		if (filenumber == 0)
-			break;
-		filenumber--;
-		count++;
+	for (count = 0; file && (count != filenumber); count++)
 		file = file->next;
-	}
 
 	if (!file) {
 		gp_context_error (context, _("Folder '%s' only contains "
