@@ -9751,6 +9751,40 @@ _put_STR_as_time(CONFIG_PUT_ARGS) {
 	return (GP_OK);
 }
 
+/* Sony Date/Time Setting (0xD223) is write only: the camera reports an empty string, not its clock */
+static int
+_get_Sony_DateTimeSet(CONFIG_GET_ARGS) {
+	gp_widget_new (GP_WIDGET_DATE, _(menu->label), widget);
+	gp_widget_set_name (*widget, menu->name);
+	return (GP_OK);
+}
+
+/* The camera refuses a plain YYYYMMDDThhmmss, and one ending in Z, with a parameter error in its
+ * 0xC205 result event, but takes the time with tenths of a second (or with a UTC offset). It sets
+ * its clock to the digits sent, so send the local time, as the other "datetime" entries do. */
+static int
+_put_Sony_DateTimeSet(CONFIG_PUT_ARGS) {
+	time_t		camtime;
+#ifdef HAVE_GMTIME_R
+	struct tm	xtm;
+#endif
+	struct tm	*pxtm;
+
+	camtime = 0;
+	CR (gp_widget_get_value (widget,&camtime));
+#ifdef HAVE_GMTIME_R
+	memset(&xtm,0,sizeof(xtm));
+	pxtm = localtime_r (&camtime, &xtm);
+#else
+	pxtm = localtime (&camtime);
+#endif
+	if (!pxtm)
+		return (GP_ERROR_BAD_PARAMETERS);
+	C_MEM (propval->str = aprintf("%04d%02d%02dT%02d%02d%02d.0",
+			       pxtm->tm_year + 1900, pxtm->tm_mon + 1, pxtm->tm_mday, pxtm->tm_hour, pxtm->tm_min, pxtm->tm_sec));
+	return (GP_OK);
+}
+
 static int
 _put_None(CONFIG_PUT_ARGS) {
 	return (GP_ERROR_NOT_SUPPORTED);
@@ -12833,6 +12867,7 @@ static struct submenu camera_settings_menu[] = {
 	{ N_("Camera Date and Time"),   "datetime",             PTP_DPC_CANON_EOS_CameraTime,       PTP_VENDOR_CANON,   PTP_DTC_UINT32, _get_UINT32_as_localtime,       _put_UINT32_as_localtime },
 	{ N_("Camera Date and Time"),   "datetime",             PTP_DPC_DateTime,                   0,                  PTP_DTC_STR,    _get_STR_as_time,               _put_STR_as_time },
 	{ N_("Camera Date and Time"),   "datetime",             PTP_DPC_SONY_QX_DateTime,           PTP_VENDOR_SONY,    PTP_DTC_STR,    _get_STR_as_time,               _put_STR_as_time },
+	{ N_("Camera Date and Time"),   "datetime",             PTP_DPC_SONY_DateTimeSet,           PTP_VENDOR_SONY,    PTP_DTC_STR,    _get_Sony_DateTimeSet,          _put_Sony_DateTimeSet },
 	{ N_("Beep Mode"),              "beep",                 PTP_DPC_CANON_BeepMode,             PTP_VENDOR_CANON,   PTP_DTC_UINT8,  _get_Canon_BeepMode,            _put_Canon_BeepMode },
 	{ N_("Image Comment"),          "imagecomment",         PTP_DPC_NIKON_ImageCommentString,   PTP_VENDOR_NIKON,   PTP_DTC_STR,    _get_STR,                       _put_STR },
 	{ N_("Image Comment"),          "imagecomment",         PTP_DPC_FUJI_Comment,               PTP_VENDOR_FUJI,    PTP_DTC_STR,    _get_STR,                       _put_STR },
