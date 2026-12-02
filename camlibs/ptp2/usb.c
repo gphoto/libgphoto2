@@ -477,8 +477,10 @@ ptp_usb_getresp (PTPParams* params, PTPContainer* resp)
 	ret = ptp_usb_getpacket(params, &usbresp, sizeof(usbresp), &rlen);
 
 	if (ret!=PTP_RC_OK) {
-		ret = PTP_ERROR_IO;
-	} else
+		/* Log the transport error, the caller gets an I/O error. */
+		GP_LOG_E ("PTP_OC 0x%04x receiving resp failed: %s (0x%04x)", resp->Code, ptp_strerror(ret, params->deviceinfo.VendorExtensionID), ret);
+		return PTP_ERROR_IO;
+	}
 	if (rlen < 12) {
 		ret = PTP_ERROR_IO;
 	} else
@@ -515,6 +517,39 @@ ptp_usb_getresp (PTPParams* params, PTPContainer* resp)
 	resp->Param4=dtoh32(usbresp.payload.params.param4);
 	resp->Param5=dtoh32(usbresp.payload.params.param5);
 	return ret;
+}
+
+/* Read what an interrupted previous session left unread on the bulk IN
+ * endpoint: the rest of its data and its response. */
+void
+ptp_usb_drain_pending (PTPParams* params, int timeout)
+{
+	Camera			*camera = ((PTPData *)params->data)->camera;
+	PTPUSBBulkContainer	usbdata;
+	int			res, oldtimeout, size = sizeof(usbdata);
+
+	GP_LOG_D ("Reading what a previous session may have left pending, a read timeout means there was nothing.");
+	PTP_CNT_INIT(usbdata);
+	/* Read single packets, a larger read that times out loses what it received. */
+	if (params->maxpacketsize < size)
+		size = params->maxpacketsize;
+	gp_port_get_timeout (camera->port, &oldtimeout);
+	gp_port_set_timeout (camera->port, timeout);
+	res = gp_port_read (camera->port, (char*)&usbdata, size);
+	gp_port_set_timeout (camera->port, oldtimeout);
+	while (1) {
+		/* This might be a zero-write of the device at the end of the data. */
+		if (res == 0)
+			res = gp_port_read (camera->port, (char*)&usbdata, size);
+		if (res <= 0)
+			break;
+		/* The response ends the transaction. */
+		if (	((uint32_t)res == dtoh32(usbdata.length)) &&
+			(dtoh16(usbdata.type) == PTP_USB_CONTAINER_RESPONSE)
+		)
+			break;
+		res = gp_port_read (camera->port, (char*)&usbdata, size);
+	}
 }
 
 /* Event handling functions */

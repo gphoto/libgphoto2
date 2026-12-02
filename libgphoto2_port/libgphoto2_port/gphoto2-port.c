@@ -438,8 +438,12 @@ gp_port_read (GPPort *port, char *data, int size)
 	CHECK_SUPP (port, "read", port->pc->ops->read);
 	retval = port->pc->ops->read (port, data, size);
 	if (retval < 0) {
-		GP_LOG_E ("Reading %i = 0x%x bytes from port failed: %s (%d)",
-			  size, size, gp_port_result_as_string(retval), retval);
+		/* Whether a timeout is an error is up to the caller. */
+		if (retval == GP_ERROR_TIMEOUT)
+			GP_LOG_D ("Reading %i = 0x%x bytes from port timed out.", size, size);
+		else
+			GP_LOG_E ("Reading %i = 0x%x bytes from port failed: %s (%d)",
+				  size, size, gp_port_result_as_string(retval), retval);
 		return retval;
 	}
 	LOG_DATA (data, retval, size, "Read   ", "from port:");

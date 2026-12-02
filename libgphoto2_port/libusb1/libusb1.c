@@ -82,6 +82,15 @@ static int log_on_libusb_error_helper( int _r, const char* _func, const char* fi
 		return translate_libusb_error(_r, DEFAULT_ERROR);\
 } while (0)
 
+/* As C_LIBUSB, but a timeout is not logged: whether it is an error is up to the caller. */
+#define C_LIBUSB_QUIET_TIMEOUT(RESULT, DEFAULT_ERROR) do {\
+	int _r = (RESULT);\
+	if (_r != LIBUSB_ERROR_TIMEOUT)\
+		log_on_libusb_error_helper(_r, #RESULT, __FILE__, __LINE__, __func__);\
+	if (_r < LIBUSB_SUCCESS)\
+		return translate_libusb_error(_r, DEFAULT_ERROR);\
+} while (0)
+
 
 static int translate_libusb_error( int error, int default_return )
 {
@@ -699,7 +708,7 @@ gp_libusb1_read(GPPort *port, char *bytes, int size)
 
 	C_PARAMS (port && port->pl->dh);
 
-	C_LIBUSB (libusb_bulk_transfer (port->pl->dh, port->settings.usb.inep,
+	C_LIBUSB_QUIET_TIMEOUT (libusb_bulk_transfer (port->pl->dh, port->settings.usb.inep,
 			(unsigned char*)bytes, size, &curread, port->timeout),
 		  GP_ERROR_IO_READ );
 
