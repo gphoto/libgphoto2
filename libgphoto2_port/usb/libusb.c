@@ -306,6 +306,8 @@ gp_port_usb_open (GPPort *port)
 static int
 gp_port_usb_close (GPPort *port)
 {
+	int ret = GP_OK;
+
 	C_PARAMS (port && port->pl->dh);
 
 	if (usb_release_interface (port->pl->dh,
@@ -315,7 +317,8 @@ gp_port_usb_close (GPPort *port)
 					   "interface %d (%s)."),
 				   port->settings.usb.interface,
 				   strerror(saved_errno));
-		return (GP_ERROR_IO);
+		/* Still close the device below, not to leak its handle. */
+		ret = GP_ERROR_IO;
 	}
 
 #if 0
@@ -354,16 +357,17 @@ gp_port_usb_close (GPPort *port)
 	}
 #endif
 
+	/* usb_close frees the handle even when closing the device fails. */
 	if (usb_close (port->pl->dh) < 0) {
 		int saved_errno = errno;
 		gp_port_set_error (port, _("Could not close USB port (%s)."),
 				   strerror(saved_errno));
-		return (GP_ERROR_IO);
+		ret = GP_ERROR_IO;
 	}
 
 	port->pl->dh = NULL;
 
-	return GP_OK;
+	return ret;
 }
 
 static int
