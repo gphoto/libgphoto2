@@ -1229,6 +1229,56 @@ gp_libusb1_find_first_altsetting(struct libusb_device *dev, int *config, int *in
 	return -1;
 }
 
+/* Sets the default settings of the port from the given altsetting of the device */
+static void
+gp_libusb1_set_defaults (GPPort *port, libusb_device *dev,
+	const struct libusb_device_descriptor *desc,
+	const struct libusb_config_descriptor *confdesc,
+	int config, int interface, int altsetting)
+{
+	const struct libusb_interface_descriptor *intf =
+		&confdesc->interface[interface].altsetting[altsetting];
+	int i;
+
+	if (intf->bInterfaceClass == LIBUSB_CLASS_MASS_STORAGE) {
+		GP_LOG_D ("USB device (vendor 0x%x, product 0x%x) is a mass"
+			  " storage device, and might not function with gphoto2."
+			  " Reference: %s", desc->idVendor, desc->idProduct, URL_USB_MASSSTORAGE);
+	}
+
+	port->settings.usb.config = confdesc->bConfigurationValue;
+	port->settings.usb.interface = intf->bInterfaceNumber;
+	port->settings.usb.altsetting = intf->bAlternateSetting;
+
+	port->settings.usb.inep  = gp_libusb1_find_ep(dev, config, interface, altsetting, LIBUSB_ENDPOINT_IN, LIBUSB_TRANSFER_TYPE_BULK);
+	port->settings.usb.outep = gp_libusb1_find_ep(dev, config, interface, altsetting, LIBUSB_ENDPOINT_OUT, LIBUSB_TRANSFER_TYPE_BULK);
+	port->settings.usb.intep = gp_libusb1_find_ep(dev, config, interface, altsetting, LIBUSB_ENDPOINT_IN, LIBUSB_TRANSFER_TYPE_INTERRUPT);
+
+	/* the size of the in endpoint of this altsetting, 0 when it has none */
+	port->settings.usb.maxpacketsize = 0;
+	for (i = 0; i < intf->bNumEndpoints; i++) {
+		if (port->settings.usb.inep == intf->endpoint[i].bEndpointAddress) {
+			port->settings.usb.maxpacketsize = intf->endpoint[i].wMaxPacketSize;
+			break;
+		}
+	}
+	GP_LOG_D ("Detected defaults: config %d, interface %d, altsetting %d, "
+		  "idVendor ID %04x, idProduct %04x, inep %02x, outep %02x, intep %02x, "
+		  "maxpacketsize %d, class %02x, subclass %02x",
+		port->settings.usb.config,
+		port->settings.usb.interface,
+		port->settings.usb.altsetting,
+		desc->idVendor,
+		desc->idProduct,
+		port->settings.usb.inep,
+		port->settings.usb.outep,
+		port->settings.usb.intep,
+		port->settings.usb.maxpacketsize,
+		intf->bInterfaceClass,
+		intf->bInterfaceSubClass
+		);
+}
+
 static int
 gp_libusb1_find_path_lib(GPPort *port)
 {
@@ -1255,37 +1305,16 @@ gp_libusb1_find_path_lib(GPPort *port)
 		if (devnr != libusb_get_device_address (pl->devs[d]))
 			continue;
 
-		port->pl->d = pl->devs[d];
-
-		GP_LOG_D ("Found path %s", port->settings.usb.port);
-
 		/* Use the first config, interface and altsetting we find */
-		gp_libusb1_find_first_altsetting(pl->devs[d], &config, &interface, &altsetting);
-
+		if (gp_libusb1_find_first_altsetting (pl->devs[d], &config, &interface, &altsetting) < 0)
+			continue;
 		if (LOG_ON_LIBUSB_E (libusb_get_config_descriptor (pl->devs[d], config, &confdesc)))
 			continue;
 
-		/* Set the defaults */
-		port->settings.usb.config = confdesc->bConfigurationValue;
-		port->settings.usb.interface = confdesc->interface[interface].altsetting[altsetting].bInterfaceNumber;
-		port->settings.usb.altsetting = confdesc->interface[interface].altsetting[altsetting].bAlternateSetting;
+		port->pl->d = pl->devs[d];
+		GP_LOG_D ("Found path %s", port->settings.usb.port);
 
-		port->settings.usb.inep  = gp_libusb1_find_ep(pl->devs[d], config, interface, altsetting, LIBUSB_ENDPOINT_IN, LIBUSB_TRANSFER_TYPE_BULK);
-		port->settings.usb.outep = gp_libusb1_find_ep(pl->devs[d], config, interface, altsetting, LIBUSB_ENDPOINT_OUT, LIBUSB_TRANSFER_TYPE_BULK);
-		port->settings.usb.intep = gp_libusb1_find_ep(pl->devs[d], config, interface, altsetting, LIBUSB_ENDPOINT_IN, LIBUSB_TRANSFER_TYPE_INTERRUPT);
-
-		port->settings.usb.maxpacketsize = libusb_get_max_packet_size (pl->devs[d], port->settings.usb.inep);
-		GP_LOG_D ("Detected defaults: config %d, interface %d, altsetting %d, "
-			"inep %02x, outep %02x, intep %02x, class %02x, subclass %02x",
-			port->settings.usb.config,
-			port->settings.usb.interface,
-			port->settings.usb.altsetting,
-			port->settings.usb.inep,
-			port->settings.usb.outep,
-			port->settings.usb.intep,
-			confdesc->interface[interface].altsetting[altsetting].bInterfaceClass,
-			confdesc->interface[interface].altsetting[altsetting].bInterfaceSubClass
-			);
+		gp_libusb1_set_defaults (port, pl->devs[d], &pl->descs[d], confdesc, config, interface, altsetting);
 		libusb_free_config_descriptor (confdesc);
 		return GP_OK;
 	}
@@ -1341,43 +1370,16 @@ gp_libusb1_find_device_lib(GPPort *port, int idvendor, int idproduct)
 		if (devnr && (devnr != libusb_get_device_address (pl->devs[d])))
 			continue;
 
-		port->pl->d = pl->devs[d];
-
-		GP_LOG_D ("Looking for USB device (vendor 0x%x, product 0x%x)... found.", idvendor, idproduct);
-
 		/* Use the first config, interface and altsetting we find */
-		gp_libusb1_find_first_altsetting(pl->devs[d], &config, &interface, &altsetting);
-
+		if (gp_libusb1_find_first_altsetting (pl->devs[d], &config, &interface, &altsetting) < 0)
+			continue;
 		if (LOG_ON_LIBUSB_E (libusb_get_config_descriptor (pl->devs[d], config, &confdesc)))
 			continue;
 
-		/* Set the defaults */
-		if (confdesc->interface[interface].altsetting[altsetting].bInterfaceClass
-		    == LIBUSB_CLASS_MASS_STORAGE) {
-			GP_LOG_D ("USB device (vendor 0x%x, product 0x%x) is a mass"
-				  " storage device, and might not function with gphoto2."
-				  " Reference: %s", idvendor, idproduct, URL_USB_MASSSTORAGE);
-		}
-		port->settings.usb.config = confdesc->bConfigurationValue;
-		port->settings.usb.interface = confdesc->interface[interface].altsetting[altsetting].bInterfaceNumber;
-		port->settings.usb.altsetting = confdesc->interface[interface].altsetting[altsetting].bAlternateSetting;
+		port->pl->d = pl->devs[d];
+		GP_LOG_D ("Looking for USB device (vendor 0x%x, product 0x%x)... found.", idvendor, idproduct);
 
-		port->settings.usb.inep  = gp_libusb1_find_ep(pl->devs[d], config, interface, altsetting, LIBUSB_ENDPOINT_IN, LIBUSB_TRANSFER_TYPE_BULK);
-		port->settings.usb.outep = gp_libusb1_find_ep(pl->devs[d], config, interface, altsetting, LIBUSB_ENDPOINT_OUT, LIBUSB_TRANSFER_TYPE_BULK);
-		port->settings.usb.intep = gp_libusb1_find_ep(pl->devs[d], config, interface, altsetting, LIBUSB_ENDPOINT_IN, LIBUSB_TRANSFER_TYPE_INTERRUPT);
-
-		port->settings.usb.maxpacketsize = libusb_get_max_packet_size (pl->devs[d], port->settings.usb.inep);
-		GP_LOG_D ("Detected defaults: config %d, interface %d, altsetting %d, "
-			  "inep %02x, outep %02x, intep %02x, class %02x, subclass %02x",
-			port->settings.usb.config,
-			port->settings.usb.interface,
-			port->settings.usb.altsetting,
-			port->settings.usb.inep,
-			port->settings.usb.outep,
-			port->settings.usb.intep,
-			confdesc->interface[interface].altsetting[altsetting].bInterfaceClass,
-			confdesc->interface[interface].altsetting[altsetting].bInterfaceSubClass
-			);
+		gp_libusb1_set_defaults (port, pl->devs[d], &pl->descs[d], confdesc, config, interface, altsetting);
 		libusb_free_config_descriptor (confdesc);
 		return GP_OK;
 	}
@@ -1623,7 +1625,7 @@ gp_libusb1_find_device_by_class_lib(GPPort *port, int class, int subclass, int p
 	pl->nrofdevs = load_devicelist (port->pl);
 	for (d = 0; d < pl->nrofdevs; d++) {
 		struct libusb_config_descriptor *confdesc;
-		int i, ret, config = -1, interface = -1, altsetting = -1;
+		int ret, config = -1, interface = -1, altsetting = -1;
 
 		if (busnr && (busnr != libusb_get_bus_number (pl->devs[d])))
 			continue;
@@ -1644,33 +1646,7 @@ gp_libusb1_find_device_by_class_lib(GPPort *port, int class, int subclass, int p
 		GP_LOG_D ("Found USB class device (class 0x%x, subclass, 0x%x, protocol 0x%x)",
 			  class, subclass, protocol);
 
-		/* Set the defaults */
-		port->settings.usb.config = confdesc->bConfigurationValue;
-		port->settings.usb.interface = confdesc->interface[interface].altsetting[altsetting].bInterfaceNumber;
-		port->settings.usb.altsetting = confdesc->interface[interface].altsetting[altsetting].bAlternateSetting;
-
-		port->settings.usb.inep  = gp_libusb1_find_ep(pl->devs[d], config, interface, altsetting, LIBUSB_ENDPOINT_IN, LIBUSB_TRANSFER_TYPE_BULK);
-		port->settings.usb.outep = gp_libusb1_find_ep(pl->devs[d], config, interface, altsetting, LIBUSB_ENDPOINT_OUT, LIBUSB_TRANSFER_TYPE_BULK);
-		port->settings.usb.intep = gp_libusb1_find_ep(pl->devs[d], config, interface, altsetting, LIBUSB_ENDPOINT_IN, LIBUSB_TRANSFER_TYPE_INTERRUPT);
-		port->settings.usb.maxpacketsize = 0;
-		GP_LOG_D ("inep to look for is %02x", port->settings.usb.inep);
-		for (i=0;i<confdesc->interface[interface].altsetting[altsetting].bNumEndpoints;i++) {
-			if (port->settings.usb.inep == confdesc->interface[interface].altsetting[altsetting].endpoint[i].bEndpointAddress) {
-				port->settings.usb.maxpacketsize = confdesc->interface[interface].altsetting[altsetting].endpoint[i].wMaxPacketSize;
-				break;
-			}
-		}
-		GP_LOG_D ("Detected defaults: config %d, interface %d, altsetting %d, "
-			  "idVendor ID %04x, idProduct %04x, inep %02x, outep %02x, intep %02x",
-			port->settings.usb.config,
-			port->settings.usb.interface,
-			port->settings.usb.altsetting,
-			pl->descs[d].idVendor,
-			pl->descs[d].idProduct,
-			port->settings.usb.inep,
-			port->settings.usb.outep,
-			port->settings.usb.intep
-		);
+		gp_libusb1_set_defaults (port, pl->devs[d], &pl->descs[d], confdesc, config, interface, altsetting);
 		libusb_free_config_descriptor (confdesc);
 		return GP_OK;
 	}
