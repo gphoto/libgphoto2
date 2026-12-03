@@ -1830,6 +1830,9 @@ static int vcam_close(vcamera* cam) {
 	return GP_OK;
 }
 
+/* Larger containers are taken for garbage, none of the handled ones gets near. */
+#define VCAM_MAX_CONTAINER_SIZE (64U * 1024 * 1024)
+
 /* Handles the first container written, returns whether there was a full one */
 static int
 vcam_process_output(vcamera *cam) {
@@ -1840,6 +1843,14 @@ vcam_process_output(vcamera *cam) {
 		return 0; /* wait for more data */
 
 	ptp.size = get_32bit_le (cam->outbulk);
+	if (ptp.size > VCAM_MAX_CONTAINER_SIZE) {
+		/* rather than waiting for data that will never come */
+		gp_log (GP_LOG_ERROR, __FUNCTION__, "input size was %u, maximum is %u", (unsigned int)ptp.size, VCAM_MAX_CONTAINER_SIZE);
+		ptp_response (cam, PTP_RC_GeneralError, 0);
+		/* We can't tell where the next container starts, drop it all. */
+		cam->nroutbulk = 0;
+		return 0;
+	}
 	if (ptp.size > cam->nroutbulk)
 		return 0; /* wait for more data */
 
