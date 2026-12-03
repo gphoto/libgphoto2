@@ -46,6 +46,7 @@
 #endif
 #include <string.h>
 #include <signal.h>
+#include <time.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #ifdef HAVE_SYS_TIME_H
@@ -527,11 +528,93 @@ gp_port_serial_write (GPPort *dev, const char *bytes, int size)
 }
 
 
+/* The current time in milliseconds, from a clock not set by anyone if possible */
+static long long
+gp_port_serial_now_ms (void)
+{
+	struct timeval now;
+
+#ifdef CLOCK_MONOTONIC
+	struct timespec ts;
+
+	if (!clock_gettime (CLOCK_MONOTONIC, &ts))
+		return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+#endif
+	gettimeofday (&now, NULL);
+	return (long long)now.tv_sec * 1000 + now.tv_usec / 1000;
+}
+
+/*
+ * Waits for the port to become readable (or writable) for up to the timeout
+ * of the port. Being interrupted by a signal waits on for the rest of it.
+ */
+static int
+gp_port_serial_wait (GPPort *dev, int for_writing)
+{
+	struct timeval timeout;
+	long long start, now, remaining;
+	fd_set fds;
+	int ret;
+
+	/* select can't watch descriptors beyond its fixed size set */
+	if (dev->pl->fd >= FD_SETSIZE) {
+		gp_port_set_error (dev, _("Could not wait for the port (descriptor %d is too large)"), dev->pl->fd);
+		return for_writing ? GP_ERROR_IO_WRITE : GP_ERROR_IO_READ;
+	}
+
+	start = gp_port_serial_now_ms ();
+	do {
+		now = gp_port_serial_now_ms ();
+		/* the wall clock was set back meanwhile, count from now on */
+		if (now < start)
+			start = now;
+		remaining = dev->timeout - (now - start);
+		if (remaining < 0)
+			remaining = 0;
+		timeout.tv_sec  = remaining / 1000;
+		timeout.tv_usec = (remaining % 1000) * 1000;
+
+		/* select changes the set, and leaves it undefined on errors */
+		FD_ZERO (&fds);
+		FD_SET (dev->pl->fd, &fds);
+		ret = select (dev->pl->fd + 1, for_writing ? NULL : &fds,
+			      for_writing ? &fds : NULL, NULL, &timeout);
+	} while (ret < 0 && errno == EINTR);
+
+	if (ret < 0) {
+		int saved_errno = errno;
+
+		if (for_writing) {
+			gp_port_set_error (dev, _("Could not write "
+						  "to port (%s)"),
+					   strerror(saved_errno));
+			return GP_ERROR_IO_WRITE;
+		}
+		gp_port_set_error (dev, _("Could not read "
+					  "from port (%s)"),
+				   strerror(saved_errno));
+		return GP_ERROR_IO_READ;
+	}
+	if (!ret || !FD_ISSET (dev->pl->fd, &fds))
+		return GP_ERROR_TIMEOUT;
+	return GP_OK;
+}
+
+/* Reads from the port, trying again when interrupted by a signal. */
+static ssize_t
+gp_port_serial_read_fd (GPPort *dev, void *buf, size_t size)
+{
+	ssize_t ret;
+
+	do {
+		ret = read (dev->pl->fd, buf, size);
+	} while (ret < 0 && errno == EINTR);
+	return ret;
+}
+
 static int
 gp_port_serial_read (GPPort *dev, char *bytes, int size)
 {
-	struct timeval timeout;
-	fd_set readfs;          /* file descriptor set */
 	int readen = 0, now;
 
 	C_PARAMS (dev);
@@ -546,31 +629,8 @@ gp_port_serial_read (GPPort *dev, char *bytes, int size)
 	while (size > 0) {
 
 		/* Any data available? */
-		if (dev->pl->cachep == dev->pl->cachee) {
-			int ret;
-
-			/* Set timeout value within input loop */
-			timeout.tv_usec = (dev->timeout % 1000) * 1000;
-			timeout.tv_sec = (dev->timeout / 1000);
-
-			/* select changes the set, and leaves it undefined on errors */
-			FD_ZERO (&readfs);
-			FD_SET (dev->pl->fd, &readfs);
-
-			ret = select (dev->pl->fd + 1, &readfs, NULL, NULL, &timeout);
-			if (ret < 0) {
-				int saved_errno = errno;
-
-				if (saved_errno == EINTR)
-					continue;
-				gp_port_set_error (dev, _("Could not read "
-							  "from port (%s)"),
-						   strerror(saved_errno));
-				return GP_ERROR_IO_READ;
-			}
-			if (!ret || !FD_ISSET (dev->pl->fd, &readfs))
-				return GP_ERROR_TIMEOUT;
-		}
+		if (dev->pl->cachep == dev->pl->cachee)
+			CHECK (gp_port_serial_wait (dev, 0));
 
 		if (dev->settings.serial.parity != GP_PORT_SERIAL_PARITY_OFF) {
 			unsigned char ffchar[1];
@@ -578,11 +638,11 @@ gp_port_serial_read (GPPort *dev, char *bytes, int size)
 
 			ffchar[0] = 0xff;
 			nullchar[0] = 0;
-			now = read (dev->pl->fd, bytes, 1);
+			now = gp_port_serial_read_fd (dev, bytes, 1);
 			if (now <= 0)
 				return GP_ERROR_IO_READ;
 			if (!memcmp(bytes, ffchar, 1)) {
-				now = read (dev->pl->fd, bytes, 1);
+				now = gp_port_serial_read_fd (dev, bytes, 1);
 				if (now <= 0)
 					return GP_ERROR_IO_READ;
 
@@ -610,13 +670,13 @@ gp_port_serial_read (GPPort *dev, char *bytes, int size)
 		} else if (dev->pl->cachep == dev->pl->cachee && size >= sizeof(dev->pl->cache)) {
 			/* We're trying to read a chunk larger than the cache and the cache is empty.
 			 * In this case, skip the cache entirely and read as much as we can directly into the destination. */
-			now = read (dev->pl->fd, bytes, size);
+			now = gp_port_serial_read_fd (dev, bytes, size);
 			if (now <= 0)
 				return GP_ERROR_IO_READ;
 		} else {
 			if (dev->pl->cachep == dev->pl->cachee) {
 				/* We're reading only a few bytes and the cache is empty; fill it up. */
-				now = read (dev->pl->fd, dev->pl->cache, sizeof(dev->pl->cache));
+				now = gp_port_serial_read_fd (dev, dev->pl->cache, sizeof(dev->pl->cache));
 				if (now <= 0)
 					return GP_ERROR_IO_READ;
 				/* Reset cache pointers */
