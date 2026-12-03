@@ -565,11 +565,11 @@ gp_port_serial_read (GPPort *dev, char *bytes, int size)
 			ffchar[0] = 0xff;
 			nullchar[0] = 0;
 			now = read (dev->pl->fd, bytes, 1);
-			if (now < 0)
+			if (now <= 0)
 				return GP_ERROR_IO_READ;
 			if (!memcmp(bytes, ffchar, 1)) {
 				now = read (dev->pl->fd, bytes, 1);
-				if (now < 0)
+				if (now <= 0)
 					return GP_ERROR_IO_READ;
 
 				/* Parity errors are signaled by the serial layer
@@ -597,13 +597,13 @@ gp_port_serial_read (GPPort *dev, char *bytes, int size)
 			/* We're trying to read a chunk larger than the cache and the cache is empty.
 			 * In this case, skip the cache entirely and read as much as we can directly into the destination. */
 			now = read (dev->pl->fd, bytes, size);
-			if (now < 0)
+			if (now <= 0)
 				return GP_ERROR_IO_READ;
 		} else {
 			if (dev->pl->cachep == dev->pl->cachee) {
 				/* We're reading only a few bytes and the cache is empty; fill it up. */
 				now = read (dev->pl->fd, dev->pl->cache, sizeof(dev->pl->cache));
-				if (now < 0)
+				if (now <= 0)
 					return GP_ERROR_IO_READ;
 				/* Reset cache pointers */
 				dev->pl->cachep = dev->pl->cache;
