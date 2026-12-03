@@ -499,7 +499,7 @@ gp_port_serial_write (GPPort *dev, const char *bytes, int size)
 		 * Make sure we write all data while handling
 		 * the harmless errors
 		 */
-		ret = write (dev->pl->fd, bytes, size - len);
+		ret = write (dev->pl->fd, bytes + len, size - len);
 		if (ret == -1) {
 			int saved_errno = errno;
 			switch (saved_errno) {
