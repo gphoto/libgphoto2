@@ -391,6 +391,10 @@ gp_port_serial_open (GPPort *dev)
 	int result, max_tries = 5, i;
 	const char *port;
 
+	/* Opening it again would leak the descriptor, and keep its lock. */
+	if (dev->pl->fd != -1)
+		return GP_OK;
+
 	CHECK (gp_port_serial_get_device (dev, &port));
 	GP_LOG_D ("opening %s", port);
 
