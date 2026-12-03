@@ -723,6 +723,54 @@ gp_port_usb_find_first_altsetting(struct usb_device *dev, int *config, int *inte
 	return -1;
 }
 
+/* Sets the default settings of the port from the given altsetting of the device */
+static void
+gp_port_usb_set_defaults (GPPort *port, struct usb_device *dev, int config, int interface, int altsetting)
+{
+	struct usb_interface_descriptor *intf =
+		&dev->config[config].interface[interface].altsetting[altsetting];
+	int i;
+
+	if (intf->bInterfaceClass == USB_CLASS_MASS_STORAGE) {
+		GP_LOG_D ("USB device (vendor 0x%x, product 0x%x) is a mass"
+			  " storage device, and might not function with gphoto2."
+			  " Reference: %s", dev->descriptor.idVendor,
+			  dev->descriptor.idProduct, URL_USB_MASSSTORAGE);
+	}
+
+	port->settings.usb.config = dev->config[config].bConfigurationValue;
+	port->settings.usb.interface = intf->bInterfaceNumber;
+	port->settings.usb.altsetting = intf->bAlternateSetting;
+
+	port->settings.usb.inep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_IN, USB_ENDPOINT_TYPE_BULK);
+	port->settings.usb.outep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_OUT, USB_ENDPOINT_TYPE_BULK);
+	port->settings.usb.intep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_IN, USB_ENDPOINT_TYPE_INTERRUPT);
+
+	/* the size of the in endpoint of this altsetting, 0 when it has none */
+	port->settings.usb.maxpacketsize = 0;
+	for (i = 0; i < intf->bNumEndpoints; i++) {
+		if (port->settings.usb.inep == intf->endpoint[i].bEndpointAddress) {
+			port->settings.usb.maxpacketsize = intf->endpoint[i].wMaxPacketSize;
+			break;
+		}
+	}
+	GP_LOG_D ("Detected defaults: config %d, interface %d, altsetting %d, "
+		  "idVendor ID %04x, idProduct %04x, inep %02x, outep %02x, intep %02x, "
+		  "maxpacketsize %d, class %02x, subclass %02x",
+		port->settings.usb.config,
+		port->settings.usb.interface,
+		port->settings.usb.altsetting,
+		dev->descriptor.idVendor,
+		dev->descriptor.idProduct,
+		port->settings.usb.inep,
+		port->settings.usb.outep,
+		port->settings.usb.intep,
+		port->settings.usb.maxpacketsize,
+		intf->bInterfaceClass,
+		intf->bInterfaceSubClass
+		);
+}
+
 static int
 gp_port_usb_find_device_lib(GPPort *port, int idvendor, int idproduct)
 {
@@ -782,43 +830,8 @@ gp_port_usb_find_device_lib(GPPort *port, int idvendor, int idproduct)
 				gp_port_usb_find_first_altsetting(dev, &config, &interface, &altsetting);
 
 				/* Set the defaults */
-				if (config >= 0) {
-					int i;
-
-					if (dev->config[config].interface[interface].altsetting[altsetting].bInterfaceClass
-					    == USB_CLASS_MASS_STORAGE) {
-						GP_LOG_D ("USB device (vendor 0x%x, product 0x%x) is a mass"
-							  " storage device, and might not function with gphoto2."
-							  " Reference: %s", idvendor, idproduct, URL_USB_MASSSTORAGE);
-					}
-					port->settings.usb.config = dev->config[config].bConfigurationValue;
-					port->settings.usb.interface = dev->config[config].interface[interface].altsetting[altsetting].bInterfaceNumber;
-					port->settings.usb.altsetting = dev->config[config].interface[interface].altsetting[altsetting].bAlternateSetting;
-
-					port->settings.usb.inep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_IN, USB_ENDPOINT_TYPE_BULK);
-					port->settings.usb.outep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_OUT, USB_ENDPOINT_TYPE_BULK);
-					port->settings.usb.intep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_IN, USB_ENDPOINT_TYPE_INTERRUPT);
-
-					port->settings.usb.maxpacketsize = 0;
-					GP_LOG_D ("inep to look for is %02x", port->settings.usb.inep);
-					for (i=0;i<dev->config[config].interface[interface].altsetting[altsetting].bNumEndpoints;i++) {
-						if (port->settings.usb.inep == dev->config[config].interface[interface].altsetting[altsetting].endpoint[i].bEndpointAddress) {
-							port->settings.usb.maxpacketsize = dev->config[config].interface[interface].altsetting[altsetting].endpoint[i].wMaxPacketSize;
-							break;
-						}
-					}
-					GP_LOG_D ("Detected defaults: config %d, interface %d, altsetting %d, "
-						  "inep %02x, outep %02x, intep %02x, class %02x, subclass %02x",
-						port->settings.usb.config,
-						port->settings.usb.interface,
-						port->settings.usb.altsetting,
-						port->settings.usb.inep,
-						port->settings.usb.outep,
-						port->settings.usb.intep,
-						dev->config[config].interface[interface].altsetting[altsetting].bInterfaceClass,
-						dev->config[config].interface[interface].altsetting[altsetting].bInterfaceSubClass
-						);
-				}
+				if (config >= 0)
+					gp_port_usb_set_defaults (port, dev, config, interface, altsetting);
 
 				return GP_OK;
 			}
@@ -876,37 +889,8 @@ gp_port_usb_find_path_lib(GPPort *port)
 			gp_port_usb_find_first_altsetting(dev, &config, &interface, &altsetting);
 
 			/* Set the defaults */
-			if (config >= 0) {
-				int i;
-
-				port->settings.usb.config = dev->config[config].bConfigurationValue;
-				port->settings.usb.interface = dev->config[config].interface[interface].altsetting[altsetting].bInterfaceNumber;
-				port->settings.usb.altsetting = dev->config[config].interface[interface].altsetting[altsetting].bAlternateSetting;
-
-				port->settings.usb.inep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_IN, USB_ENDPOINT_TYPE_BULK);
-				port->settings.usb.outep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_OUT, USB_ENDPOINT_TYPE_BULK);
-				port->settings.usb.intep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_IN, USB_ENDPOINT_TYPE_INTERRUPT);
-
-				port->settings.usb.maxpacketsize = 0;
-				GP_LOG_D ("inep to look for is %02x", port->settings.usb.inep);
-				for (i=0;i<dev->config[config].interface[interface].altsetting[altsetting].bNumEndpoints;i++) {
-					if (port->settings.usb.inep == dev->config[config].interface[interface].altsetting[altsetting].endpoint[i].bEndpointAddress) {
-						port->settings.usb.maxpacketsize = dev->config[config].interface[interface].altsetting[altsetting].endpoint[i].wMaxPacketSize;
-						break;
-					}
-				}
-				GP_LOG_D ("Detected defaults: config %d, interface %d, altsetting %d, "
-					  "inep %02x, outep %02x, intep %02x, class %02x, subclass %02x",
-					port->settings.usb.config,
-					port->settings.usb.interface,
-					port->settings.usb.altsetting,
-					port->settings.usb.inep,
-					port->settings.usb.outep,
-					port->settings.usb.intep,
-					dev->config[config].interface[interface].altsetting[altsetting].bInterfaceClass,
-					dev->config[config].interface[interface].altsetting[altsetting].bInterfaceSubClass
-					);
-			}
+			if (config >= 0)
+				gp_port_usb_set_defaults (port, dev, config, interface, altsetting);
 			return GP_OK;
 		}
 	}
@@ -1173,36 +1157,8 @@ gp_port_usb_find_device_by_class_lib(GPPort *port, int class, int subclass, int 
 			port->pl->d = dev;
 			GP_LOG_D ("Found USB class device (class 0x%x, subclass, 0x%x, protocol 0x%x)", class, subclass, protocol);
 			/* Set the defaults */
-			if (config >= 0) {
-				int i;
-
-				port->settings.usb.config = dev->config[config].bConfigurationValue;
-				port->settings.usb.interface = dev->config[config].interface[interface].altsetting[altsetting].bInterfaceNumber;
-				port->settings.usb.altsetting = dev->config[config].interface[interface].altsetting[altsetting].bAlternateSetting;
-
-				port->settings.usb.inep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_IN, USB_ENDPOINT_TYPE_BULK);
-				port->settings.usb.outep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_OUT, USB_ENDPOINT_TYPE_BULK);
-				port->settings.usb.intep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_IN, USB_ENDPOINT_TYPE_INTERRUPT);
-				port->settings.usb.maxpacketsize = 0;
-				GP_LOG_D ("inep to look for is %02x", port->settings.usb.inep);
-				for (i=0;i<dev->config[config].interface[interface].altsetting[altsetting].bNumEndpoints;i++) {
-					if (port->settings.usb.inep == dev->config[config].interface[interface].altsetting[altsetting].endpoint[i].bEndpointAddress) {
-						port->settings.usb.maxpacketsize = dev->config[config].interface[interface].altsetting[altsetting].endpoint[i].wMaxPacketSize;
-						break;
-					}
-				}
-				GP_LOG_D ("Detected defaults: config %d, interface %d, altsetting %d, "
-					  "idVendor ID %04x, idProduct %04x, inep %02x, outep %02x, intep %02x",
-					port->settings.usb.config,
-					port->settings.usb.interface,
-					port->settings.usb.altsetting,
-					dev->descriptor.idVendor,
-					dev->descriptor.idProduct,
-					port->settings.usb.inep,
-					port->settings.usb.outep,
-					port->settings.usb.intep
-					);
-			}
+			if (config >= 0)
+				gp_port_usb_set_defaults (port, dev, config, interface, altsetting);
 
 			return GP_OK;
 		}
