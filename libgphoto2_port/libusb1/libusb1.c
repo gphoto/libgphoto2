@@ -870,27 +870,40 @@ _cb_irq(struct libusb_transfer *transfer)
 		(transfer->status != LIBUSB_TRANSFER_TIMED_OUT)
 	) {
 		irq_new = (struct _PrivateIrqCompleted *) calloc(1, sizeof (struct _PrivateIrqCompleted));
-		irq_new->status = transfer->status;
+		if (!irq_new) {
+			GP_LOG_E("Out of memory, dropping the IRQ of transfer %p", transfer);
+		} else {
+			irq_new->status = transfer->status;
 
-		/* Add the irq to the list */
-		if (pl->irqs_tail)
-			pl->irqs_tail->next = irq_new;
-		pl->irqs_tail = irq_new;
-		if (!pl->irqs_head)
-			pl->irqs_head = irq_new;
+			/* Add the irq to the list */
+			if (pl->irqs_tail)
+				pl->irqs_tail->next = irq_new;
+			pl->irqs_tail = irq_new;
+			if (!pl->irqs_head)
+				pl->irqs_head = irq_new;
+		}
 	}
 
 	if (transfer->status != LIBUSB_TRANSFER_COMPLETED)
 		goto drop;
 
-	if (transfer->actual_length) {
+	if (irq_new && transfer->actual_length) {
+		unsigned char *buf;
+
 		GP_LOG_DATA ((char*)transfer->buffer, transfer->actual_length, "interrupt");
 
+		buf = malloc(INTERRUPT_BUFFER_SIZE);
+		if (!buf) {
+			/* Hand the data over still, but the transfer cannot be reused */
+			GP_LOG_E("Out of memory, not requeuing transfer %p", transfer);
+		}
 		irq_new->data_len = transfer->actual_length;
 		// Steal the transfer buffer and replace it with a new one for reusing the transfer
 		irq_new->data = transfer->buffer;
-		transfer->buffer = malloc(INTERRUPT_BUFFER_SIZE);
+		transfer->buffer = buf;
 		transfer->length = INTERRUPT_BUFFER_SIZE;
+		if (!buf)
+			goto drop;
 	}
 
 	GP_LOG_D("Requeuing completed transfer %p", transfer);
@@ -923,6 +936,13 @@ gp_libusb1_queue_interrupt_urbs (GPPort *port)
 			continue;
 		port->pl->transfers[i] = libusb_alloc_transfer(0);
 		buf = malloc(INTERRUPT_BUFFER_SIZE);
+		if (!port->pl->transfers[i] || !buf) {
+			free (buf);
+			if (port->pl->transfers[i])
+				libusb_free_transfer (port->pl->transfers[i]);
+			port->pl->transfers[i] = NULL;
+			return GP_ERROR_NO_MEMORY;
+		}
 		libusb_fill_interrupt_transfer(port->pl->transfers[i], port->pl->dh, port->settings.usb.intep,
 			buf, INTERRUPT_BUFFER_SIZE, _cb_irq, port->pl, 0
 		);
