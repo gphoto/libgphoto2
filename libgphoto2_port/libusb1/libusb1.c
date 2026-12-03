@@ -1175,27 +1175,17 @@ gp_libusb1_update (GPPort *port)
 	return GP_OK;
 }
 
+/* Gets the address of the first endpoint of the given direction and type, -1 when none */
 static int
-gp_libusb1_find_ep(libusb_device *dev, int config, int interface, int altsetting, int direction, int type)
+gp_libusb1_find_ep(const struct libusb_interface_descriptor *intf, int direction, int type)
 {
-	const struct libusb_interface_descriptor *intf;
-	struct libusb_config_descriptor *confdesc;
 	int i;
 
-	if (LOG_ON_LIBUSB_E (libusb_get_config_descriptor (dev, config, &confdesc)))
-		return -1;
-
-	intf = &confdesc->interface[interface].altsetting[altsetting];
 	for (i = 0; i < intf->bNumEndpoints; i++) {
 		if (((intf->endpoint[i].bEndpointAddress & LIBUSB_ENDPOINT_DIR_MASK) == direction) &&
-		    ((intf->endpoint[i].bmAttributes & LIBUSB_TRANSFER_TYPE_MASK) == type)) {
-			unsigned char ret;
-			ret = intf->endpoint[i].bEndpointAddress; /* intf is cleared after next line, copy epaddr! */
-			libusb_free_config_descriptor (confdesc);
-			return ret;
-		}
+		    ((intf->endpoint[i].bmAttributes & LIBUSB_TRANSFER_TYPE_MASK) == type))
+			return intf->endpoint[i].bEndpointAddress;
 	}
-	libusb_free_config_descriptor (confdesc);
 	return -1;
 }
 
@@ -1231,10 +1221,10 @@ gp_libusb1_find_first_altsetting(struct libusb_device *dev, int *config, int *in
 
 /* Sets the default settings of the port from the given altsetting of the device */
 static void
-gp_libusb1_set_defaults (GPPort *port, libusb_device *dev,
+gp_libusb1_set_defaults (GPPort *port,
 	const struct libusb_device_descriptor *desc,
 	const struct libusb_config_descriptor *confdesc,
-	int config, int interface, int altsetting)
+	int interface, int altsetting)
 {
 	const struct libusb_interface_descriptor *intf =
 		&confdesc->interface[interface].altsetting[altsetting];
@@ -1250,9 +1240,9 @@ gp_libusb1_set_defaults (GPPort *port, libusb_device *dev,
 	port->settings.usb.interface = intf->bInterfaceNumber;
 	port->settings.usb.altsetting = intf->bAlternateSetting;
 
-	port->settings.usb.inep  = gp_libusb1_find_ep(dev, config, interface, altsetting, LIBUSB_ENDPOINT_IN, LIBUSB_TRANSFER_TYPE_BULK);
-	port->settings.usb.outep = gp_libusb1_find_ep(dev, config, interface, altsetting, LIBUSB_ENDPOINT_OUT, LIBUSB_TRANSFER_TYPE_BULK);
-	port->settings.usb.intep = gp_libusb1_find_ep(dev, config, interface, altsetting, LIBUSB_ENDPOINT_IN, LIBUSB_TRANSFER_TYPE_INTERRUPT);
+	port->settings.usb.inep  = gp_libusb1_find_ep(intf, LIBUSB_ENDPOINT_IN, LIBUSB_TRANSFER_TYPE_BULK);
+	port->settings.usb.outep = gp_libusb1_find_ep(intf, LIBUSB_ENDPOINT_OUT, LIBUSB_TRANSFER_TYPE_BULK);
+	port->settings.usb.intep = gp_libusb1_find_ep(intf, LIBUSB_ENDPOINT_IN, LIBUSB_TRANSFER_TYPE_INTERRUPT);
 
 	/* the size of the in endpoint of this altsetting, 0 when it has none */
 	port->settings.usb.maxpacketsize = 0;
@@ -1314,7 +1304,7 @@ gp_libusb1_find_path_lib(GPPort *port)
 		port->pl->d = pl->devs[d];
 		GP_LOG_D ("Found path %s", port->settings.usb.port);
 
-		gp_libusb1_set_defaults (port, pl->devs[d], &pl->descs[d], confdesc, config, interface, altsetting);
+		gp_libusb1_set_defaults (port, &pl->descs[d], confdesc, interface, altsetting);
 		libusb_free_config_descriptor (confdesc);
 		return GP_OK;
 	}
@@ -1379,7 +1369,7 @@ gp_libusb1_find_device_lib(GPPort *port, int idvendor, int idproduct)
 		port->pl->d = pl->devs[d];
 		GP_LOG_D ("Looking for USB device (vendor 0x%x, product 0x%x)... found.", idvendor, idproduct);
 
-		gp_libusb1_set_defaults (port, pl->devs[d], &pl->descs[d], confdesc, config, interface, altsetting);
+		gp_libusb1_set_defaults (port, &pl->descs[d], confdesc, interface, altsetting);
 		libusb_free_config_descriptor (confdesc);
 		return GP_OK;
 	}
@@ -1646,7 +1636,7 @@ gp_libusb1_find_device_by_class_lib(GPPort *port, int class, int subclass, int p
 		GP_LOG_D ("Found USB class device (class 0x%x, subclass, 0x%x, protocol 0x%x)",
 			  class, subclass, protocol);
 
-		gp_libusb1_set_defaults (port, pl->devs[d], &pl->descs[d], confdesc, config, interface, altsetting);
+		gp_libusb1_set_defaults (port, &pl->descs[d], confdesc, interface, altsetting);
 		libusb_free_config_descriptor (confdesc);
 		return GP_OK;
 	}
