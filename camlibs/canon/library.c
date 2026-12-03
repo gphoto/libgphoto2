@@ -886,9 +886,10 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	}
 	/* 256 is picked out of the blue, I figured no JPEG with EXIF header
 	 * (not all canon cameras produces EXIF headers I think, but still)
-	 * should be less than 256 bytes long.
+	 * should be less than 256 bytes long. Other files may be that
+	 * small though.
 	 */
-	if (datalen < 256) {
+	if ((type == GP_FILE_TYPE_PREVIEW || type == GP_FILE_TYPE_EXIF) && datalen < 256) {
 		GP_DEBUG ("get_file_func: datalen < 256 (datalen = %i = 0x%x)", datalen,
 			  datalen);
 		free (data);
