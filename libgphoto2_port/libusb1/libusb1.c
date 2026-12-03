@@ -211,6 +211,7 @@ load_devicelist (GPPortPrivateLibrary *pl) {
 	if (has_external_fd()) {
 		pl->nrofdevs = 1;
 		pl->devs = external_sys_device.dl;
+		free (pl->descs);
 		C_MEM (pl->descs = calloc (1, sizeof(pl->descs[0])));
 		LOG_ON_LIBUSB_E (libusb_get_device_descriptor(pl->devs[0], &pl->descs[0]));
 	}
