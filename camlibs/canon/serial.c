@@ -1011,6 +1011,11 @@ canon_serial_get_file (Camera *camera, const char *name, unsigned int *length, G
 		GP_DEBUG ("ERROR: can't continue a fatal error condition detected");
 		return NULL;
 	}
+	/* the length, including the NUL byte, is sent as a single byte */
+	if (strlen (name) + 1 > 0xff) {
+		GP_DEBUG ("ERROR: file name '%s' is too long", name);
+		return NULL;
+	}
 	name_len = strlen (name) + 1;
 	msg = canon_serial_dialogue (camera, context, 0x1, 0x11, &len, "\x00\x00\x00\x00", 5,
 				     &name_len, 1, "\x00", 2, name, (int)strlen (name) + 1, NULL);
@@ -1459,7 +1464,8 @@ int
 canon_serial_get_thumbnail (Camera *camera, const char *name, unsigned char **data,
 			    unsigned int *length, GPContext *context)
 {
-	unsigned int expect = 0, size, payload_length, total_file_size;
+	unsigned int expect = 0, size, total_file_size;
+	unsigned char name_len;
 	unsigned int total = 0, id;
 	unsigned char *msg;
 
@@ -1474,9 +1480,14 @@ canon_serial_get_thumbnail (Camera *camera, const char *name, unsigned char **da
 		return GP_ERROR;
 	}
 
-	payload_length = strlen (name) + 1;
+	/* the length, including the NUL byte, is sent as a single byte */
+	if (strlen (name) + 1 > 0xff) {
+		GP_DEBUG ("ERROR: file name '%s' is too long", name);
+		return GP_ERROR_BAD_PARAMETERS;
+	}
+	name_len = strlen (name) + 1;
 	msg = canon_serial_dialogue (camera, context, 0x1, 0x11, &total_file_size,
-				     "\x01\x00\x00\x00\x00", 5, &payload_length, 1, "\x00", 2,
+				     "\x01\x00\x00\x00\x00", 5, &name_len, 1, "\x00", 2,
 				     name, (int)strlen (name) + 1, NULL);
 	if (!msg) {
 		canon_serial_error_type (camera);
