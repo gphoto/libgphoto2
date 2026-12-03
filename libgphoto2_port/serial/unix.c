@@ -419,6 +419,14 @@ gp_port_serial_open (GPPort *dev)
 		return GP_ERROR_IO;
 	}
 
+	/*
+	 * The new descriptor is in its default mode (and non-blocking), so
+	 * make gp_port_serial_check_speed set it up even if the speed and
+	 * parity are the same as when the port was opened before.
+	 */
+	dev->pl->baudrate = -1;
+	dev->pl->parity   = -1;
+
 	return GP_OK;
 }
 
@@ -453,14 +461,6 @@ gp_port_serial_close (GPPort *dev)
 		CHECK (gp_port_serial_unlock (dev, path));
 		dev->pl->locked = 0;
 	}
-
-#if defined(__sgi)
-	/*
-	 * On IRIX, we need to set the baudrate each time after opening
-	 * the port.
-	 */
-	dev->pl->baudrate = 0;
-#endif
 
 	return GP_OK;
 }
