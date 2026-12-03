@@ -2630,6 +2630,7 @@ camera_init (Camera *camera, GPContext *context)
 {
 	GPPortSettings settings;
 	char buf[1024];
+	int res;
 
 	GP_DEBUG ("canon camera_init()");
 
@@ -2666,7 +2667,7 @@ camera_init (Camera *camera, GPContext *context)
 		case GP_PORT_USB:
 			GP_DEBUG ("GPhoto tells us that we should use a USB link.");
 
-			return canon_usb_init (camera, context);
+			res = canon_usb_init (camera, context);
 			break;
 		case GP_PORT_SERIAL:
 			GP_DEBUG ("GPhoto tells us that we should use a RS232 link.");
@@ -2680,19 +2681,26 @@ camera_init (Camera *camera, GPContext *context)
 
 			GP_DEBUG ("Camera transmission speed : %i", camera->pl->speed);
 
-			return canon_serial_init (camera);
+			res = canon_serial_init (camera);
 			break;
 		default:
 			gp_context_error (context,
 					  _("Unsupported port type %i = 0x%x given. "
 					    "Initialization impossible."), camera->port->type,
 					  camera->port->type);
-			return GP_ERROR_NOT_SUPPORTED;
+			res = GP_ERROR_NOT_SUPPORTED;
 			break;
 	}
 
-	/* NOT REACHED */
-	return GP_ERROR;
+	/* camera_exit() is not called when the initialization fails */
+	if (res < GP_OK) {
+		free (camera->pl->cached_drive);
+		free (camera->pl->directory_state);
+		free (camera->pl);
+		camera->pl = NULL;
+	}
+
+	return res;
 }
 
 /*
