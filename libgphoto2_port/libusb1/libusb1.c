@@ -161,6 +161,32 @@ static int has_external_fd()
 
 #endif
 
+/*
+ * Whether we got the device list or context from libusb ourselves, rather than
+ * using the ones of the external device, which must not be freed. Tell it
+ * by the pointers, as has_external_fd() may answer differently by the time
+ * they are freed (e.g. when the external device is set or opened meanwhile).
+ */
+static int
+own_device_list (libusb_device **devs)
+{
+#ifdef HAVE_LIBUSB_WRAP_SYS_DEVICE
+	return devs != external_sys_device.dl;
+#else
+	return 1;
+#endif
+}
+
+static int
+own_context (libusb_context *ctx)
+{
+#ifdef HAVE_LIBUSB_WRAP_SYS_DEVICE
+	return ctx != external_sys_device.ctx;
+#else
+	return 1;
+#endif
+}
+
 
 struct _GPPortPrivateLibrary {
 	libusb_context *ctx;
@@ -199,24 +225,24 @@ gp_port_library_type (void)
 static ssize_t
 load_devicelist (GPPortPrivateLibrary *pl) {
 	time_t	xtime;
+	int	external = 0;
 
-	time(&xtime);
-#if HAVE_LIBUSB_WRAP_SYS_DEVICE
-	if (!has_external_fd()) /* when external device present no need to research for Android */
+#ifdef HAVE_LIBUSB_WRAP_SYS_DEVICE
+	external = has_external_fd();
 #endif
-	{
-		if (xtime != pl->devslastchecked) {
-			if (pl->devs)
-				libusb_free_device_list (pl->devs, 1);
-			free (pl->descs);
-			pl->nrofdevs = 0;
-			pl->devs = NULL;
-			pl->descs = NULL;
-		}
+	time(&xtime);
+	/* when external device present no need to research for Android */
+	if (!external && (xtime != pl->devslastchecked)) {
+		if (pl->devs && own_device_list (pl->devs))
+			libusb_free_device_list (pl->devs, 1);
+		free (pl->descs);
+		pl->nrofdevs = 0;
+		pl->devs = NULL;
+		pl->descs = NULL;
 	}
 
 #ifdef HAVE_LIBUSB_WRAP_SYS_DEVICE
-	if (has_external_fd()) {
+	if (external) {
 		pl->nrofdevs = 1;
 		pl->devs = external_sys_device.dl;
 		free (pl->descs);
@@ -228,7 +254,7 @@ load_devicelist (GPPortPrivateLibrary *pl) {
 		int 	i;
 
 		/* an empty list from the previous scan is still allocated */
-		if (pl->devs)
+		if (pl->devs && own_device_list (pl->devs))
 			libusb_free_device_list (pl->devs, 1);
 		pl->devs = NULL;	/* libusb leaves it untouched on error */
 		free (pl->descs);
@@ -251,9 +277,10 @@ gp_port_library_list (GPPortInfoList *list)
 	libusb_device	**devs = NULL;
 	int		nrofdevs = 0;
 	struct libusb_device_descriptor	*descs = NULL;
-
 #ifdef  HAVE_LIBUSB_WRAP_SYS_DEVICE
-	if (has_external_fd()) {
+	int		external = has_external_fd();
+
+	if (external) {
 		ctx = external_sys_device.ctx;
 	} else {
 		C_LIBUSB (libusb_init (&ctx), GP_ERROR_IO);
@@ -272,7 +299,7 @@ gp_port_library_list (GPPortInfoList *list)
 	gp_port_info_list_append (list, info); /* do not check return value, it might be -1 */
 
 #ifdef  HAVE_LIBUSB_WRAP_SYS_DEVICE
-	if (has_external_fd()) {
+	if (external) {
 		nrofdevs = 1;
 		devs = external_sys_device.dl;
 	} else
@@ -406,13 +433,10 @@ gp_port_library_list (GPPortInfoList *list)
 	}
 
 out:
-#ifdef  HAVE_LIBUSB_WRAP_SYS_DEVICE
-	if (!has_external_fd())
-#endif
-	{
+	if (own_device_list (devs))
 		libusb_free_device_list (devs, 1);
+	if (own_context (ctx))
 		libusb_exit (ctx); /* should free all stuff above */
-	}
 	free (descs);
 	if (ret < GP_OK)
 		return ret;
@@ -467,20 +491,10 @@ gp_libusb1_exit (GPPort *port)
 #ifdef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
 		if (port->pl->logfd >=0) close (port->pl->logfd);
 #endif
-		if (port->pl->devs) {
-#ifdef HAVE_LIBUSB_WRAP_SYS_DEVICE
-			if (!has_external_fd())
-#endif
-			{
-				libusb_free_device_list (port->pl->devs, 1);
-			}
-		}
-#ifdef HAVE_LIBUSB_WRAP_SYS_DEVICE
-		if (!has_external_fd())
-#endif
-		{
+		if (port->pl->devs && own_device_list (port->pl->devs))
+			libusb_free_device_list (port->pl->devs, 1);
+		if (own_context (port->pl->ctx))
 			libusb_exit (port->pl->ctx);
-		}
 		free (port->pl);
 		port->pl = NULL;
 	}
