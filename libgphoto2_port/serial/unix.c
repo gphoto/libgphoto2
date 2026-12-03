@@ -436,7 +436,7 @@ static int
 gp_port_serial_close (GPPort *dev)
 {
 	const char *path = "";
-	int ret;
+	int ret, result = GP_OK;
 
 	if (!dev)
 		return (GP_OK);
@@ -449,8 +449,12 @@ gp_port_serial_close (GPPort *dev)
 			gp_port_set_error (dev, _("Could not close "
 						  "'%s' (%s)."),
 					   path, strerror(saved_errno));
-			return GP_ERROR_IO;
+			result = GP_ERROR_IO;
 		}
+		/*
+		 * The descriptor is released even when close fails (and
+		 * closing it again could close another one reusing it).
+		 */
 		dev->pl->fd = 0;
 	}
 
@@ -464,7 +468,7 @@ gp_port_serial_close (GPPort *dev)
 		dev->pl->locked = 0;
 	}
 
-	return GP_OK;
+	return result;
 }
 
 static int
