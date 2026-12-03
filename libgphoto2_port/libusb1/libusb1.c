@@ -620,7 +620,7 @@ gp_libusb1_open (GPPort *port)
 static int
 _close_async_interrupts(GPPort *port)
 {
-	unsigned int i, haveone;
+	unsigned int i, haveone, tries;
 	struct timeval tv;
 
 	C_PARAMS (port);
@@ -638,24 +638,45 @@ _close_async_interrupts(GPPort *port)
 		if (port->pl->transfers[i]) {
 			/* this happens if the transfer is completed for instance, but not reaped. we cannot cancel it. */
 			if (LOG_ON_LIBUSB_E(libusb_cancel_transfer(port->pl->transfers[i])) < 0) {
-				/* do not libusb_free_transfer (port->pl->transfers[i]); causes crashes */
+				/*
+				 * do not libusb_free_transfer (port->pl->transfers[i]); causes crashes,
+				 * its callback is still pending, and frees it once it sees it is not
+				 * tracked any more.
+				 */
 				port->pl->transfers[i] = NULL;
+				port->pl->nrofactiveinttransfers--;
 			}
 		}
 	}
 	tv.tv_sec = 0;
 	tv.tv_usec = 0;
 	LOG_ON_LIBUSB_E (libusb_handle_events_timeout(port->pl->ctx, &tv));
-	/* Do just one round ... this should be sufficient and avoids endless loops. */
-	haveone = 0;
+	/* Wait a bit for the cancellations to complete, but not endlessly. */
+	for (tries = 0; tries < 10; tries++) {
+		haveone = 0;
+		for (i = 0; i < sizeof(port->pl->transfers)/sizeof(port->pl->transfers[0]); i++) {
+			if (port->pl->transfers[i]) {
+				GP_LOG_D("checking: transfer %d:%p status %d",i, port->pl->transfers[i], port->pl->transfers[i]->status);
+				haveone = 1;
+			}
+		}
+		if (!haveone)
+			break;
+		tv.tv_sec = 0;
+		tv.tv_usec = 100000;
+		LOG_ON_LIBUSB_E (libusb_handle_events_timeout(port->pl->ctx, &tv));
+	}
+	/*
+	 * Give up on the ones still not done, as above, rather than having
+	 * their callbacks requeue them on whatever device gets opened next.
+	 */
 	for (i = 0; i < sizeof(port->pl->transfers)/sizeof(port->pl->transfers[0]); i++) {
 		if (port->pl->transfers[i]) {
-			GP_LOG_D("checking: transfer %d:%p status %d",i, port->pl->transfers[i], port->pl->transfers[i]->status);
-			haveone = 1;
+			GP_LOG_E("giving up on IRQ transfer %d:%p", i, port->pl->transfers[i]);
+			port->pl->transfers[i] = NULL;
+			port->pl->nrofactiveinttransfers--;
 		}
 	}
-	if (haveone)
-		LOG_ON_LIBUSB_E (libusb_handle_events(port->pl->ctx));
 	return GP_OK;
 }
 
@@ -815,6 +836,20 @@ _cb_irq(struct libusb_transfer *transfer)
 	unsigned int i;
 	int ret;
 
+	for (i = 0; i < sizeof(pl->transfers)/sizeof(pl->transfers[0]); i++)
+		if (pl->transfers[i] == transfer)
+			break;
+	if (i == sizeof(pl->transfers)/sizeof(pl->transfers[0])) {
+		/*
+		 * _close_async_interrupts gave up on it, as it had completed
+		 * already when cancelling it: just free it, requeuing it would
+		 * leave it pending on the closed device.
+		 */
+		GP_LOG_D("Freeing IRQ transfer %p given up on", transfer);
+		libusb_free_transfer (transfer);
+		return;
+	}
+
 	if (transfer->status != LIBUSB_TRANSFER_CANCELLED && transfer->status != LIBUSB_TRANSFER_COMPLETED) {
 		static const char* const status_strings[] = {
 			"LIBUSB_TRANSFER_COMPLETED",
@@ -845,18 +880,8 @@ _cb_irq(struct libusb_transfer *transfer)
 			pl->irqs_head = irq_new;
 	}
 
-	if (transfer->status != LIBUSB_TRANSFER_COMPLETED) {
-		/* Only requeue the global transfers, not temporary ones */
-		for (i = 0; i < sizeof(pl->transfers)/sizeof(pl->transfers[0]); i++) {
-			if (pl->transfers[i] == transfer) {
-				libusb_free_transfer (transfer);
-				pl->transfers[i] = NULL;
-				pl->nrofactiveinttransfers--;
-				return;
-			}
-		}
-		return;
-	}
+	if (transfer->status != LIBUSB_TRANSFER_COMPLETED)
+		goto drop;
 
 	if (transfer->actual_length) {
 		GP_LOG_DATA ((char*)transfer->buffer, transfer->actual_length, "interrupt");
@@ -870,10 +895,15 @@ _cb_irq(struct libusb_transfer *transfer)
 
 	GP_LOG_D("Requeuing completed transfer %p", transfer);
 	ret = LOG_ON_LIBUSB_E(libusb_submit_transfer (transfer));
-	if (ret < LIBUSB_SUCCESS) {
-		pl->nrofactiveinttransfers--;
-	}
+	if (ret < LIBUSB_SUCCESS)
+		goto drop;
 	return;
+
+drop:
+	/* Stop tracking it, so that closing the port does not try to cancel it */
+	libusb_free_transfer (transfer);
+	pl->transfers[i] = NULL;
+	pl->nrofactiveinttransfers--;
 }
 
 static int
