@@ -674,6 +674,8 @@ gp_libusb1_close (GPPort *port)
 		if (LOG_ON_LIBUSB_E (libusb_attach_kernel_driver (port->pl->dh, port->settings.usb.interface)))
 			gp_port_set_error (port, _("Could not reattach kernel driver of camera device."));
 	}
+	/* whether the next open detaches it is up to that open */
+	port->pl->detached = 0;
 
 #if 0
 	/* This confuses the EOS 5d camera and possible other EOSs. *sigh* */
