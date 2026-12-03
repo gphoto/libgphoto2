@@ -1524,8 +1524,12 @@ gp_libusb1_match_device_by_class(struct libusb_device *dev, int class, int subcl
 	    (subclass == -1 ||
 	     desc.bDeviceSubClass == subclass) &&
 	    (protocol == -1 ||
-	     desc.bDeviceProtocol == protocol))
+	     desc.bDeviceProtocol == protocol)) {
+		/* Use the first config, interface and altsetting we find */
+		if (gp_libusb1_find_first_altsetting (dev, configno, interfaceno, altsettingno) < 0)
+			return 0;
 		return 1;
+	}
 
 
 	for (i = 0; i < desc.bNumConfigurations; i++) {
@@ -1604,12 +1608,12 @@ gp_libusb1_find_device_by_class_lib(GPPort *port, int class, int subclass, int p
 		if (!ret)
 			continue;
 
+		if (LOG_ON_LIBUSB_E (libusb_get_config_descriptor (pl->devs[d], config, &confdesc)))
+			continue;
+
 		port->pl->d = pl->devs[d];
 		GP_LOG_D ("Found USB class device (class 0x%x, subclass, 0x%x, protocol 0x%x)",
 			  class, subclass, protocol);
-
-		if (LOG_ON_LIBUSB_E (libusb_get_config_descriptor (pl->devs[d], config, &confdesc)))
-			continue;
 
 		/* Set the defaults */
 		port->settings.usb.config = confdesc->bConfigurationValue;
