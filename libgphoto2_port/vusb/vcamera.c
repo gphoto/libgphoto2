@@ -2002,12 +2002,16 @@ vcam_read(vcamera*cam, int ep, unsigned char *data, int bytes) {
 }
 
 static int vcam_write(vcamera*cam, int ep, const unsigned char *data, int bytes) {
+	unsigned char *outbulk;
+
 	/*gp_log_data("vusb", data, bytes, "data, vcam_write");*/
-	if (!cam->outbulk) {
-		cam->outbulk = malloc(bytes);
-	} else {
-		cam->outbulk = realloc(cam->outbulk,cam->nroutbulk + bytes);
-	}
+	if (bytes <= 0)	/* realloc to 0 bytes may free the buffer */
+		return bytes ? GP_ERROR_BAD_PARAMETERS : 0;
+	/* realloc of NULL is malloc */
+	outbulk = realloc(cam->outbulk,cam->nroutbulk + bytes);
+	if (!outbulk)
+		return GP_ERROR_NO_MEMORY;
+	cam->outbulk = outbulk;
 	memcpy(cam->outbulk + cam->nroutbulk, data, bytes);
 	cam->nroutbulk += bytes;
 
