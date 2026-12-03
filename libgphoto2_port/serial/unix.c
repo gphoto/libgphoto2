@@ -345,6 +345,9 @@ gp_port_serial_init (GPPort *dev)
 
 	C_MEM (dev->pl = calloc (1, sizeof (GPPortPrivateLibrary)));
 
+	/* The port is not open yet. */
+	dev->pl->fd = -1;
+
 	/* There is no default speed or parity. */
 	dev->pl->baudrate = -1;
 	dev->pl->parity   = -1;
@@ -403,19 +406,16 @@ gp_port_serial_open (GPPort *dev)
 		CHECK (result);
 	}
 	dev->pl->locked = 1;
-	dev->pl->fd = -1;
 
 #if defined(__FreeBSD__) || defined(__APPLE__) || defined(__DragonFly__) || defined(__MidnightBSD__)
 	dev->pl->fd = open (port, O_RDWR | O_NOCTTY | O_NONBLOCK);
 #else
-	if (dev->pl->fd == -1)
-		dev->pl->fd = open (port, O_RDWR | O_NOCTTY | O_SYNC | O_NONBLOCK);
+	dev->pl->fd = open (port, O_RDWR | O_NOCTTY | O_SYNC | O_NONBLOCK);
 #endif
 	if (dev->pl->fd == -1) {
 		int saved_errno = errno;
 		gp_port_set_error (dev, _("Failed to open '%s' (%s)."),
 				   port, strerror(saved_errno));
-		dev->pl->fd = 0;
 		gp_port_serial_unlock (NULL, port);
 		dev->pl->locked = 0;
 		return GP_ERROR_IO;
@@ -443,7 +443,7 @@ gp_port_serial_close (GPPort *dev)
 
 	ret = gp_port_serial_get_device (dev, &path);
 
-	if (dev->pl->fd) {
+	if (dev->pl->fd != -1) {
 		if (close (dev->pl->fd) == -1) {
 			int saved_errno = errno;
 			gp_port_set_error (dev, _("Could not close "
@@ -455,7 +455,7 @@ gp_port_serial_close (GPPort *dev)
 		 * The descriptor is released even when close fails (and
 		 * closing it again could close another one reusing it).
 		 */
-		dev->pl->fd = 0;
+		dev->pl->fd = -1;
 	}
 
 	/*
@@ -479,7 +479,7 @@ gp_port_serial_write (GPPort *dev, const char *bytes, int size)
 	C_PARAMS (dev);
 
 	/* The device needs to be opened for that operation */
-	if (!dev->pl->fd)
+	if (dev->pl->fd == -1)
 		CHECK (gp_port_serial_open (dev));
 
 	/* Make sure we are operating at the specified speed */
@@ -530,7 +530,7 @@ gp_port_serial_read (GPPort *dev, char *bytes, int size)
 	C_PARAMS (dev);
 
 	/* The device needs to be opened for that operation */
-	if (!dev->pl->fd)
+	if (dev->pl->fd == -1)
 		CHECK (gp_port_serial_open (dev));
 
 	/* Make sure we are operating at the specified speed */
@@ -715,7 +715,7 @@ static int
 gp_port_serial_flush (GPPort *dev, int direction)
 {
 	/* The device needs to be opened for that operation */
-	if (!dev->pl->fd)
+	if (dev->pl->fd == -1)
 		CHECK (gp_port_serial_open (dev));
 
 	/* Make sure we are operating at the specified speed */
@@ -808,7 +808,7 @@ gp_port_serial_check_speed (GPPort *dev)
 	 * We need an open device in order to set the speed. If there is no
 	 * open device, postpone setting of speed.
 	 */
-	if (!dev->pl->fd)
+	if (dev->pl->fd == -1)
 		return (GP_OK);
 
 	/* If baudrate and parity are up to date, do nothing */
@@ -920,7 +920,7 @@ static int
 gp_port_serial_send_break (GPPort *dev, int duration)
 {
 	/* The device needs to be opened for that operation */
-	if (!dev->pl->fd)
+	if (dev->pl->fd == -1)
 		CHECK (gp_port_serial_open (dev));
 
 	/* Make sure we are operating at the specified speed */
