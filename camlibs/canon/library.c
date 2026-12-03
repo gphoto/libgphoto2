@@ -1538,7 +1538,6 @@ put_file_func (CameraFilesystem __unused__ *fs, const char __unused__ *folder, c
 	char destpath[300], destname[13], dir[9], dcf_root_dir[300], folder_path[32];
 	unsigned int j;
 	int r, n, create_dcim, create_dir;
-	CameraAbilities a;
 
 	GP_DEBUG ("camera_folder_put_file()");
 	if (type != GP_FILE_TYPE_NORMAL)
@@ -1553,7 +1552,6 @@ put_file_func (CameraFilesystem __unused__ *fs, const char __unused__ *folder, c
 	if (!check_readiness (camera, context))
 		return GP_ERROR;
 
-	gp_camera_get_abilities (camera, &a);
 	/* Special case for A50 and Pro 70 */
 	if ((camera->pl->speed > 57600) &&
 	    ((camera->pl->md->model == CANON_CLASS_1)
@@ -1562,10 +1560,6 @@ put_file_func (CameraFilesystem __unused__ *fs, const char __unused__ *folder, c
 				  _("Speeds greater than 57600 are not "
 				    "supported for uploading to this camera"));
 		return GP_ERROR_NOT_SUPPORTED;
-	}
-
-	if (!check_readiness (camera, context)) {
-		return GP_ERROR;
 	}
 
 	if (camera->pl->cached_drive == NULL) {
