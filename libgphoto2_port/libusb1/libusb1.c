@@ -237,11 +237,11 @@ gp_port_library_list (GPPortInfoList *list)
 {
 	GPPortInfo	info;
 	int		nrofdevices = 0;
-	int		d, i, i1, i2, unknownint;
+	int		d, i, i1, i2, unknownint, ret = GP_OK;
 	libusb_context	*ctx;
 	libusb_device	**devs = NULL;
 	int		nrofdevs = 0;
-	struct libusb_device_descriptor	*descs;
+	struct libusb_device_descriptor	*descs = NULL;
 
 #ifdef  HAVE_LIBUSB_WRAP_SYS_DEVICE
 	if (has_external_fd()) {
@@ -253,10 +253,10 @@ gp_port_library_list (GPPortInfoList *list)
 	C_LIBUSB (libusb_init (&ctx), GP_ERROR_IO);
 #endif
 
-	/* TODO: make sure libusb_exit gets called in all error paths inside this function */
-
 	/* generic matcher. This will catch passed XXX,YYY entries for instance. */
-	C_GP (gp_port_info_new (&info));
+	ret = gp_port_info_new (&info);
+	if (ret < GP_OK)
+		goto out;
 	gp_port_info_set_type (info, GP_PORT_USB);
 	gp_port_info_set_name (info, "");
 	gp_port_info_set_path (info, "^usb:");
@@ -270,14 +270,23 @@ gp_port_library_list (GPPortInfoList *list)
 #endif
 	{
 		nrofdevs = libusb_get_device_list (ctx, &devs);
-		if (!nrofdevs) {
+		if (nrofdevs <= 0) {
+			if (nrofdevs < 0) {
+				GP_LOG_E ("libusb_get_device_list failed: %s",
+					  libusb_error_name (nrofdevs));
+				devs = NULL; /* libusb leaves it untouched on error */
+			}
 			libusb_free_device_list (devs, 1);
 			libusb_exit (ctx); /* should free all stuff above */
 			goto nodevices;
 		}
 	}
 
-	C_MEM (descs = calloc (nrofdevs, sizeof(descs[0])));
+	descs = calloc (nrofdevs, sizeof(descs[0]));
+	if (!descs) {
+		ret = GP_ERROR_NO_MEMORY;
+		goto out;
+	}
 	for (i=0;i<nrofdevs;i++)
 		LOG_ON_LIBUSB_E (libusb_get_device_descriptor(devs[i], &descs[i]));
 
@@ -372,7 +381,9 @@ gp_port_library_list (GPPortInfoList *list)
 		/* Note: We do not skip USB storage. Some devices can support both,
 		 * and the Ricoh erroneously reports it.
 		 */
-		C_GP (gp_port_info_new (&info));
+		ret = gp_port_info_new (&info);
+		if (ret < GP_OK)
+			goto out;
 		gp_port_info_set_type (info, GP_PORT_USB);
 		gp_port_info_set_name (info, "Universal Serial Bus");
 		snprintf (path,sizeof(path), "usb:%03d,%03d",
@@ -380,9 +391,12 @@ gp_port_library_list (GPPortInfoList *list)
 			libusb_get_device_address (devs[d])
 		);
 		gp_port_info_set_path (info, path);
-		C_GP (gp_port_info_list_append (list, info));
+		ret = gp_port_info_list_append (list, info);
+		if (ret < GP_OK)
+			goto out;
 	}
 
+out:
 #ifdef  HAVE_LIBUSB_WRAP_SYS_DEVICE
 	if (!has_external_fd())
 #endif
@@ -391,6 +405,8 @@ gp_port_library_list (GPPortInfoList *list)
 		libusb_exit (ctx); /* should free all stuff above */
 	}
 	free (descs);
+	if (ret < GP_OK)
+		return ret;
 
 nodevices:
 	/* This will only be added if no other device was ever added.
