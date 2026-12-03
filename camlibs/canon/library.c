@@ -1436,9 +1436,9 @@ put_file_func (CameraFilesystem __unused__ *fs, const char __unused__ *folder, c
 	       GPContext *context)
 {
 	Camera *camera = data;
-	char destpath[300], destname[300], dir[300], dcf_root_dir[10];
+	char destpath[300], destname[300], dir[300], dcf_root_dir[300];
 	unsigned int j;
-	int dirnum = 0, r;
+	int dirnum = 0, r, n;
 	char buf[10];
 	CameraAbilities a;
 
@@ -1484,7 +1484,11 @@ put_file_func (CameraFilesystem __unused__ *fs, const char __unused__ *folder, c
 		}
 	}
 
-	sprintf (dcf_root_dir, "%s\\DCIM", camera->pl->cached_drive);
+	n = snprintf (dcf_root_dir, sizeof (dcf_root_dir), "%s\\DCIM", camera->pl->cached_drive);
+	if (n < 0 || n >= (int)sizeof (dcf_root_dir)) {
+		gp_context_error (context, _("Flash drive name is too long"));
+		return GP_ERROR_BAD_PARAMETERS;
+	}
 
 	if (strlen (dir) == 0) {
 		sprintf (dir, "\\100CANON");
@@ -1515,7 +1519,12 @@ put_file_func (CameraFilesystem __unused__ *fs, const char __unused__ *folder, c
 			sprintf (destname, "AUT_%c%c%02i.JPG", dir[2], dir[3], j);
 		}
 
-		sprintf (destpath, "%s%s", dcf_root_dir, dir);
+		/* leave room for the trailing backslash appended below */
+		n = snprintf (destpath, sizeof (destpath) - 1, "%s%s", dcf_root_dir, dir);
+		if (n < 0 || n >= (int)sizeof (destpath) - 1) {
+			gp_context_error (context, _("Flash drive name is too long"));
+			return GP_ERROR_BAD_PARAMETERS;
+		}
 
 		GP_DEBUG ("destpath: %s destname: %s", destpath, destname);
 	}
