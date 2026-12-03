@@ -51,15 +51,21 @@ gpi_vsnprintf (const char* format, va_list args)
 #endif
 
 	/* query the size necessary for the string, add the terminating '\0' */
-	strsize = vsnprintf (NULL, 0, format, xargs) + 1;
+	strsize = vsnprintf (NULL, 0, format, xargs);
 	va_end (xargs);
+	if (strsize < 0)	/* e.g. an invalid multibyte string */
+		return NULL;
+	strsize++;
 
 	str = malloc(strsize);
 	if (!str)
 		return NULL;
 
 	/* actually print the string into the buffer */
-	vsnprintf (str, strsize, format, args);
+	if (vsnprintf (str, strsize, format, args) < 0) {
+		free (str);
+		return NULL;
+	}
 
 	return str;
 }
