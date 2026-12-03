@@ -2450,8 +2450,10 @@ camera_set_config (Camera *camera, CameraWidget *window, GPContext *context)
 	if (gp_widget_get_child_by_label (window, _("Synchronize camera date and time with PC"), &w) == GP_OK &&
 	    gp_widget_changed (w)) {
 		gp_widget_set_changed (w, 0);
-		gp_widget_get_value (w, &wvalue);
-		if (!check_readiness (camera, context)) {
+		gp_widget_get_value (w, &val);
+		if (!val) {
+			/* toggle cleared, nothing to do */
+		} else if (!check_readiness (camera, context)) {
 			gp_context_status (context, _("Camera unavailable"));
 		} else {
 			if (canon_int_set_time (camera, time (NULL), context) == GP_OK) {
