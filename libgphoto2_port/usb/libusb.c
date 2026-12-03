@@ -225,6 +225,33 @@ gp_port_usb_exit (GPPort *port)
 
 static int gp_port_usb_find_path_lib(GPPort *);
 
+/* Attaches the kernel driver detached by gp_port_usb_open again. */
+static void
+gp_port_usb_reattach_kernel_driver (GPPort *port)
+{
+#if defined(LIBUSB_HAS_GET_DRIVER_NP) && defined(LIBUSB_HAS_DETACH_KERNEL_DRIVER_NP) && defined(USBDEVFS_CONNECT)
+	if (port->pl->detached) {
+		char filename[PATH_MAX + 1];
+		int fd;
+
+		/* FIXME shouldn't be a fixed path to usb root */
+		snprintf(filename, sizeof(filename) - 1, "%s/%s/%s", "/dev/bus/usb", port->pl->d->bus->dirname, port->pl->d->filename);
+		fd = open(filename, O_RDWR);
+
+		if (fd >= 0) {
+			struct usbdevfs_ioctl command;
+			command.ifno = 0;
+			command.ioctl_code = USBDEVFS_CONNECT;
+			command.data = NULL;
+			if (ioctl(fd, USBDEVFS_IOCTL, &command))
+				GP_LOG_D ("reattach kernel driver failed");
+			close(fd);
+		}
+	}
+#endif
+	port->pl->detached = 0;
+}
+
 static int
 gp_port_usb_open (GPPort *port)
 {
@@ -300,6 +327,7 @@ gp_port_usb_open (GPPort *port)
 #endif
 #endif
 				   "sdc2xx, stv680, spca50x");
+		gp_port_usb_reattach_kernel_driver (port);
 		usb_close (port->pl->dh);
 		port->pl->dh = NULL;
 		return GP_ERROR_IO_USB_CLAIM;
@@ -340,26 +368,7 @@ gp_port_usb_close (GPPort *port)
 		}
 	}
 #endif
-#if defined(LIBUSB_HAS_GET_DRIVER_NP) && defined(LIBUSB_HAS_DETACH_KERNEL_DRIVER_NP) && defined(USBDEVFS_CONNECT)
-	if (port->pl->detached) {
-		char filename[PATH_MAX + 1];
-		int fd;
-
-		/* FIXME shouldn't be a fixed path to usb root */
-		snprintf(filename, sizeof(filename) - 1, "%s/%s/%s", "/dev/bus/usb", port->pl->d->bus->dirname, port->pl->d->filename);
-		fd = open(filename, O_RDWR);
-
-		if (fd >= 0) {
-			struct usbdevfs_ioctl command;
-			command.ifno = 0;
-			command.ioctl_code = USBDEVFS_CONNECT;
-			command.data = NULL;
-			if (ioctl(fd, USBDEVFS_IOCTL, &command))
-				GP_LOG_D ("reattach kernel driver failed");
-			close(fd);
-		}
-	}
-#endif
+	gp_port_usb_reattach_kernel_driver (port);
 
 	/* usb_close frees the handle even when closing the device fails. */
 	if (usb_close (port->pl->dh) < 0) {
