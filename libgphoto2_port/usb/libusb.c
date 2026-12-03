@@ -773,7 +773,7 @@ gp_port_usb_find_device_lib(GPPort *port, int idvendor, int idproduct)
 				gp_port_usb_find_first_altsetting(dev, &config, &interface, &altsetting);
 
 				/* Set the defaults */
-				if (dev->config) {
+				if (config >= 0) {
 					int i;
 
 					if (dev->config[config].interface[interface].altsetting[altsetting].bInterfaceClass
@@ -867,7 +867,7 @@ gp_port_usb_find_path_lib(GPPort *port)
 			gp_port_usb_find_first_altsetting(dev, &config, &interface, &altsetting);
 
 			/* Set the defaults */
-			if (dev->config) {
+			if (config >= 0) {
 				int i;
 
 				port->settings.usb.config = dev->config[config].bConfigurationValue;
@@ -1074,8 +1074,11 @@ gp_port_usb_match_device_by_class(struct usb_device *dev, int class, int subclas
 	    (subclass == -1 ||
 	     dev->descriptor.bDeviceSubClass == subclass) &&
 	    (protocol == -1 ||
-	     dev->descriptor.bDeviceProtocol == protocol))
+	     dev->descriptor.bDeviceProtocol == protocol)) {
+		/* Use the first config, interface and altsetting we find */
+		gp_port_usb_find_first_altsetting(dev, configno, interfaceno, altsettingno);
 		return 1;
+	}
 
 	if (!dev->config)
 		return 0;
@@ -1161,7 +1164,7 @@ gp_port_usb_find_device_by_class_lib(GPPort *port, int class, int subclass, int 
 			port->pl->d = dev;
 			GP_LOG_D ("Found USB class device (class 0x%x, subclass, 0x%x, protocol 0x%x)", class, subclass, protocol);
 			/* Set the defaults */
-			if (dev->config) {
+			if (config >= 0) {
 				int i;
 
 				port->settings.usb.config = dev->config[config].bConfigurationValue;
