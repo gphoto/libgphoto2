@@ -114,6 +114,8 @@ static int
 gp_port_vusb_exit (GPPort *port)
 {
 	gp_log(GP_LOG_DEBUG,__FUNCTION__,"()");
+	if (!port->pl)	/* gp_port_vusb_init failed */
+		return GP_OK;
 	port->pl->vcamera->exit(port->pl->vcamera);
 	free (port->pl->vcamera);
 	port->pl->vcamera = NULL;
