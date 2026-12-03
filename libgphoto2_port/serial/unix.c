@@ -195,6 +195,7 @@ struct _GPPortPrivateLibrary {
 };
 
 static int gp_port_serial_check_speed (GPPort *dev);
+static int gp_port_serial_wait (GPPort *dev, int for_writing);
 
 GPPortType
 gp_port_library_type ()
@@ -505,6 +506,13 @@ gp_port_serial_write (GPPort *dev, const char *bytes, int size)
 			int saved_errno = errno;
 			switch (saved_errno) {
 			case EAGAIN:
+#if defined(EWOULDBLOCK) && EWOULDBLOCK != EAGAIN
+			case EWOULDBLOCK:
+#endif
+				/* The output buffer is full, wait for room. */
+				CHECK (gp_port_serial_wait (dev, 1));
+				ret = 0;
+				break;
 			case EINTR:
 				ret = 0;
 				break;
