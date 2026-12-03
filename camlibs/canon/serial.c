@@ -970,8 +970,8 @@ canon_serial_put_file (Camera *camera, CameraFile *file, const char *name, const
 		/* only the data of this block, the last one may be shorter */
 		msg = canon_serial_dialogue (camera, context, 0x3, 0x11, &len,
 					     "\x02\x00\x00\x00", 4, offset2, 4, block_len2, 4,
-					     destpath, strlen (destpath), destname,
-					     strlen (destname) + 1, data + sent, block_len, NULL);
+					     destpath, (int)strlen (destpath), destname,
+					     (int)strlen (destname) + 1, data + sent, (int)block_len, NULL);
 		if (!msg) {
 			gp_context_progress_stop (context, id);
 			camera->pl->uploading = 0;
@@ -1013,7 +1013,7 @@ canon_serial_get_file (Camera *camera, const char *name, unsigned int *length, G
 	}
 	name_len = strlen (name) + 1;
 	msg = canon_serial_dialogue (camera, context, 0x1, 0x11, &len, "\x00\x00\x00\x00", 5,
-				     &name_len, 1, "\x00", 2, name, strlen (name) + 1, NULL);
+				     &name_len, 1, "\x00", 2, name, (int)strlen (name) + 1, NULL);
 	if (!msg) {
 		canon_serial_error_type (camera);
 		return NULL;
@@ -1086,7 +1086,7 @@ canon_serial_get_dirents (Camera *camera, unsigned char **dirent_data,
 
 	/* fetch all directory entries, the first one is a little special */
 	p = canon_serial_dialogue (camera, context, 0xb, 0x11, dirents_length, "", 1, path,
-				   strlen (path) + 1, "\x00", 2, NULL);
+				   (int)strlen (path) + 1, "\x00", 2, NULL);
 	if (p == NULL) {
 		gp_context_error (context,
 				  _("canon_serial_get_dirents: "
@@ -1477,7 +1477,7 @@ canon_serial_get_thumbnail (Camera *camera, const char *name, unsigned char **da
 	payload_length = strlen (name) + 1;
 	msg = canon_serial_dialogue (camera, context, 0x1, 0x11, &total_file_size,
 				     "\x01\x00\x00\x00\x00", 5, &payload_length, 1, "\x00", 2,
-				     name, strlen (name) + 1, NULL);
+				     name, (int)strlen (name) + 1, NULL);
 	if (!msg) {
 		canon_serial_error_type (camera);
 		return GP_ERROR;

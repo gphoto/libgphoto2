@@ -609,7 +609,7 @@ canon_int_directory_operations (Camera *camera, const char *path, canonDirFuncti
                         break;
                 case GP_PORT_SERIAL:
                         msg = canon_serial_dialogue (camera, context, type, 0x11, &len, path,
-                                                     strlen (path) + 1, NULL);
+                                                     (int)strlen (path) + 1, NULL);
                         if ( msg == NULL ) {
                                 canon_serial_error_type (camera);
                                 return GP_ERROR_OS_FAILURE;
@@ -1747,8 +1747,8 @@ canon_int_set_file_attributes (Camera *camera, const char *file, const char *dir
                         break;
                 case GP_PORT_SERIAL:
                         msg = canon_serial_dialogue (camera, context, 0xe, 0x11, &len, attr, 4,
-                                                     dir, strlen (dir) + 1, file,
-                                                     strlen (file) + 1, NULL);
+                                                     dir, (int)strlen (dir) + 1, file,
+                                                     (int)strlen (file) + 1, NULL);
                         if ( msg == NULL ) {
                                 canon_serial_error_type (camera);
                                 return GP_ERROR_OS_FAILURE;
@@ -2646,7 +2646,7 @@ canon_int_set_owner_name (Camera *camera, const char *name, GPContext *context)
                         break;
                 case GP_PORT_SERIAL:
                         msg = canon_serial_dialogue (camera, context, 0x05, 0x12, &len, name,
-                                                     strlen (name) + 1, NULL);
+                                                     (int)strlen (name) + 1, NULL);
                         if ( msg == NULL ) {
                                 canon_serial_error_type (camera);
                                 return GP_ERROR_OS_FAILURE;
@@ -2791,7 +2791,7 @@ canon_int_set_time (Camera *camera, time_t date, GPContext *context)
                         break;
                 case GP_PORT_SERIAL:
                         msg = canon_serial_dialogue (camera, context, 0x04, 0x12, &len,
-                                                     payload, sizeof (payload), NULL);
+                                                     payload, (int)sizeof (payload), NULL);
                         if ( msg == NULL ) {
                                 canon_serial_error_type (camera);
                                 return GP_ERROR_OS_FAILURE;
@@ -2990,7 +2990,7 @@ canon_int_get_disk_name_info (Camera *camera, const char *name, int *capacity, i
                         break;
                 case GP_PORT_SERIAL:
                         msg = canon_serial_dialogue (camera, context, 0x09, 0x11, &len, name,
-                                                     strlen (name) + 1, NULL);
+                                                     (int)strlen (name) + 1, NULL);
                         if ( msg == NULL ) {
                                 canon_serial_error_type (camera);
                                 return GP_ERROR_OS_FAILURE;
@@ -3724,7 +3724,7 @@ canon_int_delete_file (Camera *camera, const char *name, const char *dir, GPCont
                         break;
                 case GP_PORT_SERIAL:
                         msg = canon_serial_dialogue (camera, context, 0xd, 0x11, &len, dir,
-                                                     strlen (dir) + 1, name, strlen (name) + 1,
+                                                     (int)strlen (dir) + 1, name, (int)strlen (name) + 1,
                                                      NULL);
                         if ( msg == NULL ) {
                                 canon_serial_error_type (camera);
