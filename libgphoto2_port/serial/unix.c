@@ -433,6 +433,9 @@ gp_port_serial_open (GPPort *dev)
 	dev->pl->baudrate = -1;
 	dev->pl->parity   = -1;
 
+	/* Whatever was read ahead came from the previous descriptor. */
+	dev->pl->cachep = dev->pl->cachee = dev->pl->cache;
+
 	return GP_OK;
 }
 
@@ -724,6 +727,10 @@ gp_port_serial_flush (GPPort *dev, int direction)
 
 	/* Make sure we are operating at the specified speed */
 	CHECK (gp_port_serial_check_speed (dev));
+
+	/* Flushing the input drops what was read ahead too. */
+	if (!direction)
+		dev->pl->cachep = dev->pl->cachee = dev->pl->cache;
 
 #ifdef HAVE_TERMIOS_H
 	if (tcflush (dev->pl->fd, direction ? TCOFLUSH : TCIFLUSH) < 0) {
