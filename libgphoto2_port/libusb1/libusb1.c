@@ -143,8 +143,16 @@ static int has_external_fd()
 #ifdef HAVE_LIBUSB_OPTION_NO_DEVICE_DISCOVERY
 	libusb_set_option(NULL, LIBUSB_OPTION_NO_DEVICE_DISCOVERY, NULL);
 #endif
-	C_LIBUSB (libusb_init (&external_sys_device.ctx), GP_ERROR_IO);
-	LOG_ON_LIBUSB_E(libusb_wrap_sys_device(external_sys_device.ctx, gp_port_usb_get_sys_device(), &external_sys_device.h));
+	if (LOG_ON_LIBUSB_E (libusb_init (&external_sys_device.ctx))) {
+		external_sys_device.ctx = NULL;
+		return 0;
+	}
+	if (LOG_ON_LIBUSB_E (libusb_wrap_sys_device(external_sys_device.ctx, gp_port_usb_get_sys_device(), &external_sys_device.h))) {
+		libusb_exit (external_sys_device.ctx);
+		external_sys_device.ctx = NULL;
+		external_sys_device.h = NULL;
+		return 0;
+	}
 	external_sys_device.d = libusb_get_device(external_sys_device.h);
 	external_sys_device.dl[0] = external_sys_device.d;
 	return 1;
@@ -497,7 +505,11 @@ gp_libusb1_open (GPPort *port)
 #ifdef HAVE_LIBUSB_WRAP_SYS_DEVICE
 	if (gp_port_usb_get_sys_device() != -1) {
 		if (!external_sys_device.h) {
-			LOG_ON_LIBUSB_E(libusb_wrap_sys_device(port->pl->ctx, gp_port_usb_get_sys_device(), &external_sys_device.h));
+			if (LOG_ON_LIBUSB_E (libusb_wrap_sys_device(port->pl->ctx, gp_port_usb_get_sys_device(), &external_sys_device.h))) {
+				external_sys_device.h = NULL;
+				gp_port_set_error (port, _("Could not open USB device."));
+				return GP_ERROR_IO;
+			}
 			libusb_ref_device(libusb_get_device(external_sys_device.h));
 		}
 		port->pl->dh = external_sys_device.h;
