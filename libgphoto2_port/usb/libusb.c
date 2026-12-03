@@ -259,6 +259,8 @@ gp_port_usb_open (GPPort *port)
 	if (strstr(name,"usbfs") || strstr(name,"storage")) {
 		/* other gphoto instance most likely */
 		gp_port_set_error (port, _("Camera is already in use."));
+		usb_close (port->pl->dh);
+		port->pl->dh = NULL;
 		return GP_ERROR_IO_LOCK;
 	}
 
@@ -298,6 +300,8 @@ gp_port_usb_open (GPPort *port)
 #endif
 #endif
 				   "sdc2xx, stv680, spca50x");
+		usb_close (port->pl->dh);
+		port->pl->dh = NULL;
 		return GP_ERROR_IO_USB_CLAIM;
 	}
 	return GP_OK;
