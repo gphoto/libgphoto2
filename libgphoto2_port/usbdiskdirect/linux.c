@@ -163,10 +163,13 @@ gp_port_usbdiskdirect_get_usb_id (const char *disk,
 {
 	FILE *f;
 	char c, *s, buf[32], path[PATH_MAX + 1];
+	const char *xpath;
 
 	snprintf (path, sizeof (path), "/sys/block/%s", disk);
-	snprintf (path, sizeof (path), "%s/../../../../../modalias",
-		  gp_port_usbdiskdirect_resolve_symlink(path));
+	xpath = gp_port_usbdiskdirect_resolve_symlink(path);
+	if (!xpath)
+		return GP_ERROR_IO_SUPPORTED_USB;
+	snprintf (path, sizeof (path), "%s/../../../../../modalias", xpath);
 
 	f = fopen (path, "r");
 	if (!f)
