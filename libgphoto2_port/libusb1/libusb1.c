@@ -1202,7 +1202,7 @@ gp_libusb1_find_first_altsetting(struct libusb_device *dev, int *config, int *in
 		struct libusb_config_descriptor *confdesc;
 
 		if (LOG_ON_LIBUSB_E (libusb_get_config_descriptor (dev, i, &confdesc)))
-			return -1;
+			continue;
 
 		for (i1 = 0; i1 < confdesc->bNumInterfaces; i1++)
 			for (i2 = 0; i2 < confdesc->interface[i1].num_altsetting; i2++)
