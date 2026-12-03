@@ -1704,14 +1704,17 @@ camera_get_config (Camera *camera, CameraWidget **window, GPContext *context)
 
 	/********************* Release params **********************/
 
-	/* Necessary for release params: ISO, aperture, etc. */
-	if (!camera->pl->remote_control) {
-		res = canon_int_start_remote_control (camera, context);
-		if (res != GP_OK)
-			return -1;
+	/* Necessary for release params: ISO, aperture, etc.
+	 * Remote control is only available over USB, without it the
+	 * release params are shown as unknown. */
+	res = GP_ERROR_NOT_SUPPORTED;
+	if (camera->port->type == GP_PORT_USB) {
+		res = GP_OK;
+		if (!camera->pl->remote_control)
+			res = canon_int_start_remote_control (camera, context);
+		if (res == GP_OK)
+			res = canon_int_get_release_params(camera, context);
 	}
-
-	res = canon_int_get_release_params(camera, context);
 	if (res != GP_OK) {
 		for (i = 0 ; i < RELEASE_PARAMS_LEN ; i++)
 			camera->pl->release_params[i] = -1;
@@ -1800,8 +1803,9 @@ camera_get_config (Camera *camera, CameraWidget **window, GPContext *context)
 
 
 
-	/* DSLRs have only "Manual" Zoom */
-	if (camera->pl->md->id_str && !strstr(camera->pl->md->id_str, "EOS") && !strstr(camera->pl->md->id_str, "Rebel")) {
+	/* DSLRs have only "Manual" Zoom, and it is only controllable over USB */
+	if (camera->port->type == GP_PORT_USB &&
+	    camera->pl->md->id_str && !strstr(camera->pl->md->id_str, "EOS") && !strstr(camera->pl->md->id_str, "Rebel")) {
 		/* Zoom level */
 		gp_widget_new (GP_WIDGET_RANGE, _("Zoom"), &t);
 		gp_widget_set_name (t, "zoom");
