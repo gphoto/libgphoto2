@@ -1430,16 +1430,113 @@ put_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 
 #else /* not CANON_EXPERIMENTAL_UPLOAD */
 
+/* Returns NNN for a folder named NNNCANON, or -1 for any other name. */
+static int
+canon_folder_number (const char *name)
+{
+	if (strlen (name) != 8 || strcmp (name + 3, "CANON") ||
+	    !isdigit ((unsigned char)name[0]) || !isdigit ((unsigned char)name[1]) ||
+	    !isdigit ((unsigned char)name[2]))
+		return -1;
+	return atoi (name);
+}
+
+/* Returns nn for a file named AUT_xxnn.*, or -1 for any other name. */
+static int
+canon_upload_number (const char *name)
+{
+	if (strlen (name) < 9 || strncmp (name, "AUT_", 4) || name[8] != '.' ||
+	    !isdigit ((unsigned char)name[4]) || !isdigit ((unsigned char)name[5]) ||
+	    !isdigit ((unsigned char)name[6]) || !isdigit ((unsigned char)name[7]))
+		return -1;
+	return (name[6] - '0') * 10 + (name[7] - '0');
+}
+
+/*
+ * Pick the folder and name for an uploaded picture the way the camera
+ * numbers its own AUT_xxnn.JPG pictures: in the highest numbered
+ * \DCIM\NNNCANON folder, xx being NNN modulo 100 and nn following the
+ * highest one used in there yet, moving on to the next folder once nn
+ * reaches 99. Names used earlier, even of deleted pictures, are not
+ * reused, so none of the camera's pictures can get overwritten.
+ *
+ * Also tells whether \DCIM and the picked folder have to be created.
+ */
+static int
+find_upload_destination (Camera *camera, char *dir, size_t dir_size,
+			 char *destname, size_t destname_size,
+			 int *create_dcim, int *create_dir, GPContext *context)
+{
+	CameraList *list;
+	const char *entry;
+	char folder[32];
+	int i, count, r, num, dirnum = 99, last = 0;
+
+	r = gp_list_new (&list);
+	if (r < GP_OK)
+		return r;
+
+	/* a missing folder is created later on, it holds nothing then */
+	r = gp_filesystem_list_folders (camera->fs, "/DCIM", list, context);
+	if (r < GP_OK && r != GP_ERROR_DIRECTORY_NOT_FOUND)
+		goto out;
+	*create_dcim = (r == GP_ERROR_DIRECTORY_NOT_FOUND);
+	*create_dir = 0;
+	count = gp_list_count (list);
+	for (i = 0; i < count; i++) {
+		if (gp_list_get_name (list, i, &entry) == GP_OK &&
+		    (num = canon_folder_number (entry)) > dirnum)
+			dirnum = num;
+	}
+
+	if (dirnum < 100) {
+		dirnum = 100;
+		*create_dir = 1;
+	} else {
+		gp_list_reset (list);
+		snprintf (folder, sizeof (folder), "/DCIM/%03iCANON", dirnum);
+		r = gp_filesystem_list_files (camera->fs, folder, list, context);
+		if (r < GP_OK)
+			goto out;
+		count = gp_list_count (list);
+		for (i = 0; i < count; i++) {
+			if (gp_list_get_name (list, i, &entry) == GP_OK &&
+			    (num = canon_upload_number (entry)) > last)
+				last = num;
+		}
+	}
+
+	if (last == 99) {
+		if (dirnum == 999) {
+			gp_context_error (context,
+					  _("Could not upload, no free folder name available!\n"
+					    "999CANON folder name exists and has an AUT_9999.JPG picture in it."));
+			r = GP_ERROR_NO_SPACE;
+			goto out;
+		}
+		dirnum++;
+		last = 0;
+		*create_dir = 1;
+	}
+
+	snprintf (dir, dir_size, "%03iCANON", dirnum);
+	snprintf (destname, destname_size, "AUT_%02i%02i.JPG", dirnum % 100, last + 1);
+	r = GP_OK;
+
+out:
+	gp_list_free (list);
+	return r;
+}
+
 static int
 put_file_func (CameraFilesystem __unused__ *fs, const char __unused__ *folder, const char *filename,
 	       CameraFileType type, CameraFile *file, void *data,
 	       GPContext *context)
 {
 	Camera *camera = data;
-	char destpath[300], destname[300], dir[300], dcf_root_dir[300];
+	char destpath[300], destname[13], dir[9], dcf_root_dir[300], folder_path[32];
 	unsigned int j;
-	int dirnum = 0, r, n;
-	char buf[10];
+	int r, n, create_dcim, create_dir;
 	CameraAbilities a;
 
 	GP_DEBUG ("camera_folder_put_file()");
@@ -1470,12 +1567,6 @@ put_file_func (CameraFilesystem __unused__ *fs, const char __unused__ *folder, c
 		return GP_ERROR;
 	}
 
-	for (j = 0; j < sizeof (destpath); j++) {
-		destpath[j] = '\0';
-		dir[j] = '\0';
-		destname[j] = '\0';
-	}
-
 	if (camera->pl->cached_drive == NULL) {
 		camera->pl->cached_drive = canon_int_get_disk_name (camera, context);
 		if (camera->pl->cached_drive == NULL) {
@@ -1490,57 +1581,41 @@ put_file_func (CameraFilesystem __unused__ *fs, const char __unused__ *folder, c
 		return GP_ERROR_BAD_PARAMETERS;
 	}
 
-	if (strlen (dir) == 0) {
-		sprintf (dir, "\\100CANON");
-		sprintf (destname, "AUT_0001.JPG");
-	} else {
-		if (strlen (destname) == 0) {
-			sprintf (destname, "AUT_%c%c01.JPG", dir[2], dir[3]);
-		} else {
-			sprintf (buf, "%c%c", destname[6], destname[7]);
-			j = 1;
-			j = atoi (buf);
-			if (j == 99) {
-				j = 1;
-				sprintf (buf, "%c%c%c", dir[1], dir[2], dir[3]);
-				dirnum = atoi (buf);
-				if (dirnum == 999) {
-					gp_context_error (context,
-							  _("Could not upload, no free folder name available!\n"
-							   "999CANON folder name exists and has an AUT_9999.JPG picture in it."));
-					return GP_ERROR;
-				} else {
-					dirnum++;
-					sprintf (dir, "\\%03iCANON", dirnum);
-				}
-			} else
-				j++;
+	r = find_upload_destination (camera, dir, sizeof (dir), destname, sizeof (destname),
+				     &create_dcim, &create_dir, context);
+	if (r < GP_OK)
+		return r;
 
-			sprintf (destname, "AUT_%c%c%02i.JPG", dir[2], dir[3], j);
+	/* leave room for the trailing backslash appended below */
+	n = snprintf (destpath, sizeof (destpath) - 1, "%s\\%s", dcf_root_dir, dir);
+	if (n < 0 || n >= (int)sizeof (destpath) - 1) {
+		gp_context_error (context, _("Flash drive name is too long"));
+		return GP_ERROR_BAD_PARAMETERS;
+	}
+
+	GP_DEBUG ("destpath: %s destname: %s", destpath, destname);
+
+	/* Folders created below are listed right away, so that a retry
+	 * after a failed upload does not try to create them again. */
+	snprintf (folder_path, sizeof (folder_path), "/DCIM/%s", dir);
+
+	if (create_dcim) {
+		r = canon_int_directory_operations (camera, dcf_root_dir, DIR_CREATE, context);
+		if (r < 0) {
+			gp_context_error (context, _("Could not create \\DCIM directory."));
+			return (r);
 		}
+		gp_filesystem_append (camera->fs, "/DCIM", NULL, context);
+	}
 
-		/* leave room for the trailing backslash appended below */
-		n = snprintf (destpath, sizeof (destpath) - 1, "%s%s", dcf_root_dir, dir);
-		if (n < 0 || n >= (int)sizeof (destpath) - 1) {
-			gp_context_error (context, _("Flash drive name is too long"));
-			return GP_ERROR_BAD_PARAMETERS;
+	if (create_dir) {
+		r = canon_int_directory_operations (camera, destpath, DIR_CREATE, context);
+		if (r < 0) {
+			gp_context_error (context, _("Could not create destination directory."));
+			return (r);
 		}
-
-		GP_DEBUG ("destpath: %s destname: %s", destpath, destname);
+		gp_filesystem_append (camera->fs, folder_path, NULL, context);
 	}
-
-	r = canon_int_directory_operations (camera, dcf_root_dir, DIR_CREATE, context);
-	if (r < 0) {
-		gp_context_error (context, _("Could not create \\DCIM directory."));
-		return (r);
-	}
-
-	r = canon_int_directory_operations (camera, destpath, DIR_CREATE, context);
-	if (r < 0) {
-		gp_context_error (context, _("Could not create destination directory."));
-		return (r);
-	}
-
 
 	j = strlen (destpath);
 	destpath[j] = '\\';
@@ -1548,7 +1623,15 @@ put_file_func (CameraFilesystem __unused__ *fs, const char __unused__ *folder, c
 
 	clear_readiness (camera);
 
-	return canon_int_put_file (camera, file, filename, destname, destpath, context);
+	r = canon_int_put_file (camera, file, filename, destname, destpath, context);
+	if (r < GP_OK)
+		return r;
+
+	/* The file is listed under the requested name, list it under the
+	 * one it got too, or the next upload would pick the same one. */
+	gp_filesystem_append (camera->fs, folder_path, destname, context);
+
+	return GP_OK;
 }
 
 #endif /* CANON_EXPERIMENTAL_UPLOAD */
