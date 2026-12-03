@@ -2031,9 +2031,12 @@ camera_get_config (Camera *camera, CameraWidget **window, GPContext *context)
 	gp_widget_set_readonly (t, 1);
 	gp_widget_append (section, t);
 
-	canon_get_batt_status (camera, &pwr_status, &pwr_source, context);
+	res = canon_get_batt_status (camera, &pwr_status, &pwr_source, context);
 
-	if (pwr_status == CAMERA_POWER_OK || pwr_status == CAMERA_POWER_BAD)
+	if (res != GP_OK)
+		snprintf (power_str, sizeof (power_str), _("not available: %s"),
+			  gp_result_as_string (res));
+	else if (pwr_status == CAMERA_POWER_OK || pwr_status == CAMERA_POWER_BAD)
 		snprintf (power_str, sizeof (power_str), "%s (%s)",
 			  ((pwr_source & CAMERA_MASK_BATTERY) ==
 			   0) ? _("AC adapter") : _("on battery"),
