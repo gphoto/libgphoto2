@@ -543,20 +543,34 @@ gp_port_serial_read (GPPort *dev, char *bytes, int size)
 	/* Make sure we are operating at the specified speed */
 	CHECK (gp_port_serial_check_speed (dev));
 
-	FD_ZERO (&readfs);
-	FD_SET (dev->pl->fd, &readfs);
-
 	while (size > 0) {
 
-		/* Set timeout value within input loop */
-		timeout.tv_usec = (dev->timeout % 1000) * 1000;
-		timeout.tv_sec = (dev->timeout / 1000);
-
 		/* Any data available? */
-		if (dev->pl->cachep == dev->pl->cachee && !select (dev->pl->fd + 1, &readfs, NULL, NULL, &timeout))
-			return GP_ERROR_TIMEOUT;
-		if (!FD_ISSET (dev->pl->fd, &readfs))
-			return (GP_ERROR_TIMEOUT);
+		if (dev->pl->cachep == dev->pl->cachee) {
+			int ret;
+
+			/* Set timeout value within input loop */
+			timeout.tv_usec = (dev->timeout % 1000) * 1000;
+			timeout.tv_sec = (dev->timeout / 1000);
+
+			/* select changes the set, and leaves it undefined on errors */
+			FD_ZERO (&readfs);
+			FD_SET (dev->pl->fd, &readfs);
+
+			ret = select (dev->pl->fd + 1, &readfs, NULL, NULL, &timeout);
+			if (ret < 0) {
+				int saved_errno = errno;
+
+				if (saved_errno == EINTR)
+					continue;
+				gp_port_set_error (dev, _("Could not read "
+							  "from port (%s)"),
+						   strerror(saved_errno));
+				return GP_ERROR_IO_READ;
+			}
+			if (!ret || !FD_ISSET (dev->pl->fd, &readfs))
+				return GP_ERROR_TIMEOUT;
+		}
 
 		if (dev->settings.serial.parity != GP_PORT_SERIAL_PARITY_OFF) {
 			unsigned char ffchar[1];
