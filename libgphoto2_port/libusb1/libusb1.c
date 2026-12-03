@@ -557,6 +557,15 @@ gp_libusb1_open (GPPort *port)
 #endif
 #endif
 				   "sdc2xx, stv680, spca50x");
+		if (port->pl->detached) {
+			LOG_ON_LIBUSB_E (libusb_attach_kernel_driver (port->pl->dh, port->settings.usb.interface));
+			port->pl->detached = 0;
+		}
+#ifdef HAVE_LIBUSB_WRAP_SYS_DEVICE
+		if (gp_port_usb_get_sys_device() == -1)
+#endif
+			libusb_close (port->pl->dh);
+		port->pl->dh = NULL;
 		return GP_ERROR_IO_USB_CLAIM;
 	}
 
