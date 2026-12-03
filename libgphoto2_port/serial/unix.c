@@ -185,6 +185,7 @@ struct _GPPortPrivateLibrary {
 	int fd;       /* Device handle */
 	int baudrate; /* Current speed */
 	int parity;   /* Current parity */
+	int locked;   /* Whether we hold the lock of the device */
 
 	/* Internal cache for faster reading */
 	char cache[512];
@@ -362,24 +363,33 @@ gp_port_serial_exit (GPPort *dev)
 	return GP_OK;
 }
 
+/* Gets the device path of the port, i.e. "/dev/whatever/port" */
+static int
+gp_port_serial_get_device (GPPort *dev, const char **device)
+{
+	GPPortInfo	info;
+	char		*path;
+
+	CHECK (gp_port_get_info (dev, &info));
+	CHECK (gp_port_info_get_path (info, &path));
+
+	/* Ports are named "serial:/dev/whatever/port" */
+	path = strchr (path, ':');
+	if (!path)
+		return GP_ERROR_UNKNOWN_PORT;
+
+	*device = path + 1;
+	return GP_OK;
+}
+
 static int
 gp_port_serial_open (GPPort *dev)
 {
 	int result, max_tries = 5, i;
-	char *port;
-	GPPortInfo	info;
+	const char *port;
 
-	result = gp_port_get_info (dev, &info);
-	if (result < GP_OK) return result;
-	result = gp_port_info_get_path (info, &port);
-	if (result < GP_OK) return result;
+	CHECK (gp_port_serial_get_device (dev, &port));
 	GP_LOG_D ("opening %s", port);
-
-	/* Ports are named "serial:/dev/whatever/port" */
-	port = strchr (port, ':');
-	if (!port)
-		return GP_ERROR_UNKNOWN_PORT;
-	port++;
 
 	result = gp_port_serial_lock (dev, port);
 	if (result != GP_OK) {
@@ -392,6 +402,7 @@ gp_port_serial_open (GPPort *dev)
 		}
 		CHECK (result);
 	}
+	dev->pl->locked = 1;
 	dev->pl->fd = -1;
 
 #if defined(__FreeBSD__) || defined(__APPLE__) || defined(__DragonFly__) || defined(__MidnightBSD__)
@@ -414,28 +425,34 @@ gp_port_serial_open (GPPort *dev)
 static int
 gp_port_serial_close (GPPort *dev)
 {
-	const char *path;
+	const char *path = "";
+	int ret;
 
 	if (!dev)
 		return (GP_OK);
+
+	ret = gp_port_serial_get_device (dev, &path);
 
 	if (dev->pl->fd) {
 		if (close (dev->pl->fd) == -1) {
 			int saved_errno = errno;
 			gp_port_set_error (dev, _("Could not close "
 						  "'%s' (%s)."),
-					   dev->settings.serial.port,
-					   strerror(saved_errno));
+					   path, strerror(saved_errno));
 			return GP_ERROR_IO;
 		}
 		dev->pl->fd = 0;
 	}
 
-	/* Unlock the port */
-	path = strchr (dev->settings.serial.port, ':');
-	C_PARAMS (path);
-	path++;
-	CHECK (gp_port_serial_unlock (dev, path));
+	/*
+	 * Unlock the port, but only if we locked it: the locking libraries
+	 * would remove the lock of another process too.
+	 */
+	if (dev->pl->locked) {
+		CHECK (ret);
+		CHECK (gp_port_serial_unlock (dev, path));
+		dev->pl->locked = 0;
+	}
 
 #if defined(__sgi)
 	/*
@@ -701,9 +718,11 @@ gp_port_serial_flush (GPPort *dev, int direction)
 #ifdef HAVE_TERMIOS_H
 	if (tcflush (dev->pl->fd, direction ? TCOFLUSH : TCIFLUSH) < 0) {
 		int saved_errno = errno;
+		const char *path = "";
+
+		gp_port_serial_get_device (dev, &path);
 		gp_port_set_error (dev, _("Could not flush '%s' (%s)."),
-				   dev->settings.serial.port,
-				   strerror(saved_errno));
+				   path, strerror(saved_errno));
 		return (GP_ERROR_IO);
 	}
 #else
