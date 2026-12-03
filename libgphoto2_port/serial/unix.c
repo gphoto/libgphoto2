@@ -416,6 +416,8 @@ gp_port_serial_open (GPPort *dev)
 		gp_port_set_error (dev, _("Failed to open '%s' (%s)."),
 				   port, strerror(saved_errno));
 		dev->pl->fd = 0;
+		gp_port_serial_unlock (NULL, port);
+		dev->pl->locked = 0;
 		return GP_ERROR_IO;
 	}
 
