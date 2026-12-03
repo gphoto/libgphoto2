@@ -616,7 +616,7 @@ gp_port_serial_read (GPPort *dev, char *bytes, int size)
 		}
 		bytes += now;
 		readen += now;
-		size -= readen;
+		size -= now;
 	}
 
 	return readen;
