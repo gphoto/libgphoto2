@@ -231,7 +231,7 @@ gp_log_data (const char *domain, const char *data, unsigned int size, const char
 	msg = gpi_vsnprintf(format, args);
 	va_end (args);
 	if (!msg) {
-		GP_LOG_E ("Malloc for expanding format string '%s' failed.", format);
+		GP_LOG_E ("Could not expand the format string '%s'.", format);
 		goto exit;
 	}
 
@@ -329,7 +329,7 @@ gp_logv (GPLogLevel level, const char *domain, const char *format,
 				// Only allocate when any of the functions will log
 				str = gpi_vsnprintf(format, args);
 				if (!str) {
-					GP_LOG_E ("Malloc for expanding format string '%s' failed.", format);
+					GP_LOG_E ("Could not expand the format string '%s'.", format);
 					return;
 				}
 				has_allocated = 1;
