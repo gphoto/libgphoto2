@@ -197,6 +197,8 @@ gp_port_set_info (GPPort *port, GPPortInfo info)
 	port->pc->ops = ops_func ();
 	ret = gp_port_init (port);
 	if (ret < GP_OK) {
+		/* Let it free what it allocated before failing. */
+		gp_port_exit (port);
 		/* Don't let the other functions use the uninitialized library. */
 		free (port->pc->ops);
 		port->pc->ops = NULL;
