@@ -2948,7 +2948,7 @@ canon_int_get_disk_name_info (Camera *camera, const char *name, int *capacity, i
         unsigned char *msg = NULL;
         char name_local[128];
         unsigned int len;       /* is set in both USB and SERIAL cases */
-        int cap=0, ava=0;       /* only set in USB case */
+        int cap=0, ava=0;
 
         GP_DEBUG ("canon_int_get_disk_name_info() name '%s'", name);
 
@@ -3007,9 +3007,13 @@ canon_int_get_disk_name_info (Camera *camera, const char *name, int *capacity, i
         }
 
         /* Capacity and available are not NULL as verified above.
-        * But cap and ava are only set for the USB case, so we have to check for that.
-        * If you know the logic better, feel free to improve it. */
+         * The USB case has already parsed them, the serial response
+         * reports the sizes in bytes at the same offsets. */
         switch (camera->port->type) {
+                case GP_PORT_SERIAL:
+                        cap = le32atoh (msg + 4) / 1024;
+                        ava = le32atoh (msg + 8) / 1024;
+                        /* fall through */
                 case GP_PORT_USB:
                         *capacity = cap;
                         *available = ava;
