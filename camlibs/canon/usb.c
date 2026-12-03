@@ -814,7 +814,7 @@ canon_usb_get_body_id (Camera *camera, GPContext *context)
                         gp_context_error (context,
                                           _("canon_usb_get_body_id: "
                                             "Unexpected data length returned (%i bytes, expected %i)"),
-                                          bytes_read, 0x58);
+                                          bytes_read, 0x8);
                         return GP_ERROR_CORRUPTED_DATA;
                 }
                 break;
@@ -833,7 +833,7 @@ canon_usb_get_body_id (Camera *camera, GPContext *context)
                         gp_context_error (context,
                                           _("canon_usb_get_body_id: "
                                             "Unexpected data length returned (%i bytes, expected %i)"),
-                                          bytes_read, 0x58);
+                                          bytes_read, 0x8);
                         return GP_ERROR_CORRUPTED_DATA;
                 }
                 break;
