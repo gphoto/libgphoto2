@@ -2054,7 +2054,7 @@ camera_get_config (Camera *camera, CameraWidget **window, GPContext *context)
 	/* *** Driver */
 
 	gp_widget_new (GP_WIDGET_SECTION, _("Driver"), &section);
-	gp_widget_set_name (t, "driver");
+	gp_widget_set_name (section, "driver");
 	gp_widget_append (*window, section);
 
 	gp_widget_new (GP_WIDGET_TOGGLE, _("List all files"), &t);
