@@ -196,6 +196,8 @@ struct _GPPortPrivateLibrary {
 
 static int gp_port_serial_check_speed (GPPort *dev);
 static int gp_port_serial_wait (GPPort *dev, int for_writing);
+static int gp_port_serial_drain (GPPort *dev);
+static void gp_port_serial_give_up_output (GPPort *dev);
 
 GPPortType
 gp_port_library_type ()
@@ -483,7 +485,7 @@ gp_port_serial_close (GPPort *dev)
 static int
 gp_port_serial_write (GPPort *dev, const char *bytes, int size)
 {
-	int len, ret;
+	int len, ret, flags;
 
 	C_PARAMS (dev);
 
@@ -493,6 +495,16 @@ gp_port_serial_write (GPPort *dev, const char *bytes, int size)
 
 	/* Make sure we are operating at the specified speed */
 	CHECK (gp_port_serial_check_speed (dev));
+
+	/*
+	 * Don't let write block once the output buffer is full, which it would
+	 * for as long as the device does not take the data (e.g. holding off
+	 * with flow control): wait for room with the timeout instead.
+	 */
+	flags = fcntl (dev->pl->fd, F_GETFL);
+	if (flags != -1 && !(flags & O_NONBLOCK) &&
+	    fcntl (dev->pl->fd, F_SETFL, flags | O_NONBLOCK) < 0)
+		flags = -1;
 
 	len = 0;
 	while (len < size) {
@@ -510,7 +522,9 @@ gp_port_serial_write (GPPort *dev, const char *bytes, int size)
 			case EWOULDBLOCK:
 #endif
 				/* The output buffer is full, wait for room. */
-				CHECK (gp_port_serial_wait (dev, 1));
+				ret = gp_port_serial_wait (dev, 1);
+				if (ret < GP_OK)
+					goto out;
 				ret = 0;
 				break;
 			case EINTR:
@@ -520,18 +534,24 @@ gp_port_serial_write (GPPort *dev, const char *bytes, int size)
 				gp_port_set_error (dev, _("Could not write "
 							  "to port (%s)"),
 						   strerror(saved_errno));
-				return GP_ERROR_IO_WRITE;
+				ret = GP_ERROR_IO_WRITE;
+				goto out;
 			}
 		}
 		len += ret;
 	}
+	ret = GP_OK;
+
+out:
+	/* Back to blocking, as reading expects it. */
+	if (flags != -1 && !(flags & O_NONBLOCK))
+		fcntl (dev->pl->fd, F_SETFL, flags);
+	if (ret == GP_ERROR_TIMEOUT)
+		gp_port_serial_give_up_output (dev);
+	CHECK (ret);
 
 	/* wait till all bytes are really sent */
-#ifdef HAVE_TERMIOS_H
-	tcdrain (dev->pl->fd);
-#else
-	ioctl (dev->pl->fd, TCDRAIN, 0);
-#endif
+	CHECK (gp_port_serial_drain (dev));
 	return len;
 }
 
@@ -553,6 +573,34 @@ gp_port_serial_now_ms (void)
 }
 
 /*
+ * The time the given number of bytes of output takes to be sent at the speed
+ * of the port, as they may well take longer than the timeout of the port at
+ * low speeds, which counts from when the output stopped going out: USB serial
+ * adapters for instance take the bytes in chunks, each one going out whole.
+ */
+static long long
+gp_port_serial_output_ms (GPPort *dev, int bytes)
+{
+	/* 10 bits per byte, with start and stop bits; assume 9600 if unset */
+	int speed = dev->settings.serial.speed > 0 ? dev->settings.serial.speed : 9600;
+
+	return bytes > 0 ? (long long)bytes * 10 * 1000 / speed + 1 : 0;
+}
+
+/* How many bytes of output there are not sent yet, -1 if unknown */
+static int
+gp_port_serial_output_pending (GPPort *dev)
+{
+#ifdef TIOCOUTQ
+	int pending;
+
+	if (ioctl (dev->pl->fd, TIOCOUTQ, &pending) == 0)
+		return pending;
+#endif
+	return -1;
+}
+
+/*
  * Waits for the port to become readable (or writable) for up to the timeout
  * of the port. Being interrupted by a signal waits on for the rest of it.
  */
@@ -560,7 +608,7 @@ static int
 gp_port_serial_wait (GPPort *dev, int for_writing)
 {
 	struct timeval timeout;
-	long long start, now, remaining;
+	long long start, now, remaining, limit = dev->timeout;
 	fd_set fds;
 	int ret;
 
@@ -570,13 +618,17 @@ gp_port_serial_wait (GPPort *dev, int for_writing)
 		return for_writing ? GP_ERROR_IO_WRITE : GP_ERROR_IO_READ;
 	}
 
+	/* There is room for more output once some of that is sent */
+	if (for_writing)
+		limit += gp_port_serial_output_ms (dev, gp_port_serial_output_pending (dev));
+
 	start = gp_port_serial_now_ms ();
 	do {
 		now = gp_port_serial_now_ms ();
 		/* the wall clock was set back meanwhile, count from now on */
 		if (now < start)
 			start = now;
-		remaining = dev->timeout - (now - start);
+		remaining = limit - (now - start);
 		if (remaining < 0)
 			remaining = 0;
 		timeout.tv_sec  = remaining / 1000;
@@ -605,6 +657,84 @@ gp_port_serial_wait (GPPort *dev, int for_writing)
 	}
 	if (!ret || !FD_ISSET (dev->pl->fd, &fds))
 		return GP_ERROR_TIMEOUT;
+	return GP_OK;
+}
+
+/*
+ * Drops the output not sent yet, so that it does not go out after the write
+ * reported failing, e.g. when the caller sends it again.
+ */
+static void
+gp_port_serial_give_up_output (GPPort *dev)
+{
+#ifdef HAVE_TERMIOS_H
+	tcflush (dev->pl->fd, TCOFLUSH);
+#endif
+}
+
+/*
+ * Waits until the output written is sent, but for no longer than the timeout
+ * of the port without any of it being sent (e.g. when the device holds it
+ * off with flow control), rather than for ever as tcdrain would.
+ */
+static int
+gp_port_serial_drain (GPPort *dev)
+{
+#if defined(HAVE_TERMIOS_H) && defined(TIOCOUTQ)
+	long long start, now, nap;
+	int pending, last = -1;
+
+	start = gp_port_serial_now_ms ();
+	for (;;) {
+		struct timespec ts;
+
+		pending = gp_port_serial_output_pending (dev);
+		/* Unknown how much there is left, let tcdrain wait for it */
+		if (pending < 0)
+			break;
+#ifdef TIOCSERGETLSR
+		if (!pending) {
+			unsigned int lsr;
+
+			/* Unknown whether the transmitter is done, see above */
+			if (ioctl (dev->pl->fd, TIOCSERGETLSR, &lsr) < 0)
+				break;
+			if (lsr & TIOCSER_TEMT)
+				return GP_OK;
+			pending = 1;	/* still in the transmitter */
+		}
+#endif
+		/* All that is left is in the hardware, tcdrain waits for it */
+		if (!pending)
+			break;
+
+		now = gp_port_serial_now_ms ();
+		/* the wall clock was set back meanwhile, or some was sent */
+		if (now < start || pending < last)
+			start = now;
+		last = pending;
+		if (now - start >= dev->timeout + gp_port_serial_output_ms (dev, pending)) {
+			gp_port_set_error (dev, _("Timeout sending the data to the port, "
+						  "%d bytes left"), pending);
+			gp_port_serial_give_up_output (dev);
+			return GP_ERROR_TIMEOUT;
+		}
+
+		/* about until it is sent, checking every 10ms at least */
+		nap = gp_port_serial_output_ms (dev, pending);
+		if (nap > 10)
+			nap = 10;
+		ts.tv_sec  = 0;
+		ts.tv_nsec = nap * 1000 * 1000;
+		nanosleep (&ts, NULL);
+	}
+#endif
+
+#ifdef HAVE_TERMIOS_H
+	tcdrain (dev->pl->fd);
+#else
+	ioctl (dev->pl->fd, TCDRAIN, 0);
+#endif
 	return GP_OK;
 }
 
@@ -1028,7 +1158,7 @@ gp_port_serial_send_break (GPPort *dev, int duration)
 	/* Duration is in milliseconds */
 #ifdef HAVE_TERMIOS_H
 	tcsendbreak (dev->pl->fd, duration / 310);
-	tcdrain (dev->pl->fd);
+	CHECK (gp_port_serial_drain (dev));
 #else
 # ifdef __GCC__
 #  warning SEND BREAK NOT IMPLEMENTED FOR NON TERMIOS SYSTEMS!
