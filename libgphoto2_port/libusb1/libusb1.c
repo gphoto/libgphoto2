@@ -565,15 +565,15 @@ gp_libusb1_open (GPPort *port)
 	}
 
 	GP_LOG_D ("claiming interface %d", port->settings.usb.interface);
-	if (LOG_ON_LIBUSB_E (libusb_claim_interface (port->pl->dh, port->settings.usb.interface))) {
-		int saved_errno = errno;
+	ret = LOG_ON_LIBUSB_E (libusb_claim_interface (port->pl->dh, port->settings.usb.interface));
+	if (ret < LIBUSB_SUCCESS) {
 		gp_port_set_error (port, _("Could not claim interface %d (%s). "
 					   "Make sure no other program (%s) "
 					   "or kernel module (such as %s) "
 					   "is using the device and you have "
 					   "read/write access to the device."),
 				   port->settings.usb.interface,
-				   strerror(saved_errno),
+				   my_libusb_strerror(ret),
 #ifdef __linux__
 				   "gvfs-gphoto2-volume-monitor",
 #else
@@ -663,12 +663,12 @@ gp_libusb1_close (GPPort *port)
 	/* Keep cleaning up even when release_interface fails (typical after the
 	 * camera was unplugged). Returning early here used to skip libusb_close
 	 * and the IRQ-list free, which is the leak reported in #1262. */
-	if (libusb_release_interface (port->pl->dh,
-				   port->settings.usb.interface) < 0) {
-		int saved_errno = errno;
+	int r = LOG_ON_LIBUSB_E (libusb_release_interface (port->pl->dh,
+				   port->settings.usb.interface));
+	if (r < LIBUSB_SUCCESS) {
 		gp_port_set_error (port, _("Could not release interface %d (%s)."),
 				   port->settings.usb.interface,
-				   strerror(saved_errno));
+				   my_libusb_strerror(r));
 		ret = GP_ERROR_IO;
 	} else if (port->pl->detached) {
 		if (LOG_ON_LIBUSB_E (libusb_attach_kernel_driver (port->pl->dh, port->settings.usb.interface)))
@@ -1152,15 +1152,15 @@ gp_libusb1_update (GPPort *port)
 
 	/* This can be changed with interface claimed. (And I think it must be claimed.) */
 	if (port->settings.usb.altsetting != port->pl->altsetting) {
-		if (LOG_ON_LIBUSB_E (libusb_set_interface_alt_setting (port->pl->dh,
-					port->settings.usb.interface, port->settings.usb.altsetting))) {
-			int saved_errno = errno;
+		int r = LOG_ON_LIBUSB_E (libusb_set_interface_alt_setting (port->pl->dh,
+					port->settings.usb.interface, port->settings.usb.altsetting));
+		if (r < LIBUSB_SUCCESS) {
 			gp_port_set_error (port,
 					   _("Could not set altsetting from %d "
 					     "to %d (%s)"),
 					   port->pl->altsetting,
 					   port->settings.usb.altsetting,
-					   strerror(saved_errno));
+					   my_libusb_strerror(r));
 			return GP_ERROR_IO_UPDATE;
 		}
 
