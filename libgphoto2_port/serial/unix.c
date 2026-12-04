@@ -640,7 +640,13 @@ gp_port_serial_read (GPPort *dev, char *bytes, int size)
 		if (dev->pl->cachep == dev->pl->cachee)
 			CHECK (gp_port_serial_wait (dev, 0));
 
-		if (dev->settings.serial.parity != GP_PORT_SERIAL_PARITY_OFF) {
+		if (dev->settings.serial.parity != GP_PORT_SERIAL_PARITY_OFF &&
+		    dev->pl->cachep == dev->pl->cachee) {
+			/*
+			 * Read byte by byte to tell the parity errors, but only
+			 * once the bytes read ahead before turning parity on are
+			 * used up.
+			 */
 			unsigned char ffchar[1];
 			unsigned char nullchar[1];
 
