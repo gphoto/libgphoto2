@@ -8320,7 +8320,9 @@ camera_summary (Camera* camera, CameraText* summary, GPContext *context)
  * PTP error if the folder could not be listed (e.g. camera disconnected), so it
  * is not mistaken for a missing child. */
 static uint16_t
-find_child_rc (PTPParams *params, const char *path, uint32_t storage, uint32_t handle, PTPObject **retob, uint32_t *child)
+find_child_rc (PTPParams *params, const char *path, uint32_t storage,
+	       uint32_t handle, int is_directory, PTPObject **retob,
+	       uint32_t *child)
 {
 	uint16_t ret;
 
@@ -8328,6 +8330,19 @@ find_child_rc (PTPParams *params, const char *path, uint32_t storage, uint32_t h
 	size_t filename_len = slash ? (size_t)(slash - path) : strlen(path);
 
 	*child = PTP_HANDLER_SPECIAL;
+	/* Capture events already provide the new object and its parent chain.
+	 * Resolve known names from that cache before requesting every sibling. */
+	for_each (PTPObject*, object, params->objects) {
+		if ((object->flags & PTPOBJECT_OBJECTINFO_LOADED) &&
+		    object->oi.StorageID == storage && object->oi.ParentObject == handle &&
+		    (object->oi.ObjectFormat == PTP_OFC_Association) == is_directory &&
+		    object->oi.Filename && strlen(object->oi.Filename) == filename_len &&
+		    !strncmp(object->oi.Filename, path, filename_len)) {
+			if (retob) *retob = object;
+			*child = object->oid;
+			return PTP_RC_OK;
+		}
+	}
 
 	PTPObjectHandles handles = {0};
 	ret = ptp_list_folder (params, storage, handle, &handles);
@@ -8343,6 +8358,8 @@ find_child_rc (PTPParams *params, const char *path, uint32_t storage, uint32_t h
 
 		if (PTP_RC_OK != ptp_object_want (params, *poid, PTPOBJECT_OBJECTINFO_LOADED, &ob)) // refresh
 			continue; /* object might have been deleted but ObjectRemoved event not handled, yet */
+		if ((ob->oi.ObjectFormat == PTP_OFC_Association) != is_directory)
+			continue;
 		/* match the whole path component, not just a prefix ("100" must not match "100CANON") */
 		if (ob->oi.Filename && strlen (ob->oi.Filename) == filename_len &&
 		    !strncmp (ob->oi.Filename, path, filename_len)) {
@@ -8374,7 +8391,7 @@ folder_to_handle_rc (PTPParams *params, const char *folder, uint32_t storage, ui
 	if (folder[0] == '/')
 		folder++;
 
-	ret = find_child_rc (params, folder, storage, parent, retob, &child);
+	ret = find_child_rc (params, folder, storage, parent, 1, retob, &child);
 	if (ret != PTP_RC_OK) {
 		*handle = PTP_HANDLER_SPECIAL;
 		return ret;
@@ -8841,15 +8858,21 @@ mtp_put_playlist(
 			/* skip entries in missing folders, like missing files below */
 			handle = PTP_HANDLER_SPECIAL;
 			ret = GP_OK;
-		} else if (ret == GP_OK) {
-			pret = find_child_rc(params, filename, storage, handle, NULL, &handle);
-			if (pret != PTP_RC_OK)
-				ret = translate_ptp_result (pret);
 		}
 		if (ret < GP_OK) {
 			free (fn);
 			free (oids);
 			return ret;
+		}
+		/* Resolve a known playlist file from the object cache before
+		 * falling back to listing siblings. */
+		if (handle != PTP_HANDLER_SPECIAL) {
+			pret = find_child_rc(params, filename, storage, handle, 0, NULL, &handle);
+			if (pret != PTP_RC_OK) {
+				free (fn);
+				free (oids);
+				return translate_ptp_result (pret);
+			}
 		}
 		if (handle != PTP_HANDLER_SPECIAL) {
 			C_MEM (oids = realloc(oids, sizeof(oids[0])*(nrofoids+1)));
@@ -8981,7 +9004,7 @@ read_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	}
 
 	CR (find_storage_and_handle_from_path(params, folder, &storage, &handle));
-	C_PTP (find_child_rc(params, filename, storage, handle, &ob, &handle));
+	C_PTP (find_child_rc(params, filename, storage, handle, 0, &ob, &handle));
 	if (handle == PTP_HANDLER_SPECIAL) {
 		gp_context_error (context, _("File '%s/%s' does not exist."), folder, filename);
 		return GP_ERROR_BAD_PARAMETERS;
@@ -9102,7 +9125,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	}
 
 	CR (find_storage_and_handle_from_path(params, folder, &storage, &handle));
-	C_PTP (find_child_rc(params, filename, storage, handle, &ob, &handle));
+	C_PTP (find_child_rc(params, filename, storage, handle, 0, &ob, &handle));
 	if (handle == PTP_HANDLER_SPECIAL) {
 		gp_context_error (context, _("File '%s/%s' does not exist."), folder, filename);
 		return GP_ERROR_BAD_PARAMETERS;
@@ -9380,7 +9403,7 @@ put_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 			PTPObject	*ob;
 
 			CR (find_storage_and_handle_from_path(params, folder, &storage, &handle));
-			C_PTP (find_child_rc(params, filename, storage, handle, &ob, &handle));
+			C_PTP (find_child_rc(params, filename, storage, handle, 0, &ob, &handle));
 			if (handle == PTP_HANDLER_SPECIAL) {
 				gp_context_error (context, _("File '%s/%s' does not exist."), folder, filename);
 				return (GP_ERROR_BAD_PARAMETERS);
@@ -9399,7 +9422,7 @@ put_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	if (parent==PTP_HANDLER_ROOT) parent=PTP_HANDLER_SPECIAL;
 
 	/* We don't really want a file to exist with the same name twice. */
-	C_PTP (find_child_rc(params, filename, storage, parent, NULL, &handle));
+	C_PTP (find_child_rc(params, filename, storage, parent, 0, NULL, &handle));
 	if (handle != PTP_HANDLER_SPECIAL) {
 		GP_LOG_D ("%s/%s exists.", folder, filename);
 		return GP_ERROR_FILE_EXISTS;
@@ -9488,7 +9511,7 @@ delete_file_func (CameraFilesystem *fs, const char *folder,
 	C_PTP_REP (ptp_check_event (params));
 	uint32_t handle;
 	CR (find_storage_and_handle_from_path(params, folder, &storage, &handle));
-	C_PTP (find_child_rc(params, filename, storage, handle, NULL, &handle));
+	C_PTP (find_child_rc(params, filename, storage, handle, 0, NULL, &handle));
 	/* never send DeleteObject(0xffffffff): that requests deletion of all objects */
 	if (handle == PTP_HANDLER_SPECIAL) {
 		gp_context_error (context, _("File '%s/%s' does not exist."), folder, filename);
@@ -9531,7 +9554,7 @@ remove_dir_func (CameraFilesystem *fs, const char *folder,
 	C_PTP_REP (ptp_check_event (params));
 	uint32_t handle;
 	CR (find_storage_and_handle_from_path(params, folder, &storage, &handle));
-	C_PTP (find_child_rc(params, foldername, storage, handle, NULL, &handle));
+	C_PTP (find_child_rc(params, foldername, storage, handle, 1, NULL, &handle));
 	if (handle == PTP_HANDLER_SPECIAL)
 		return GP_ERROR;
 	C_PTP_REP (ptp_deleteobject(params, handle, 0));
@@ -9554,7 +9577,7 @@ set_info_func (CameraFilesystem *fs, const char *folder, const char *filename,
 
 	camera->pl->checkevents = TRUE;
 	CR (find_storage_and_handle_from_path(params, folder, &storage, &handle));
-	C_PTP (find_child_rc(params, filename, storage, handle, &ob, &handle));
+	C_PTP (find_child_rc(params, filename, storage, handle, 0, &ob, &handle));
 	if (handle == PTP_HANDLER_SPECIAL)
 		return GP_ERROR;
 
@@ -9595,7 +9618,7 @@ get_info_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	C_PARAMS (strcmp (folder, "/special"));
 
 	CR (find_storage_and_handle_from_path(params, folder, &storage, &handle));
-	C_PTP (find_child_rc(params, filename, storage, handle, &ob, &handle));
+	C_PTP (find_child_rc(params, filename, storage, handle, 0, &ob, &handle));
 	if (handle == PTP_HANDLER_SPECIAL)
 		return GP_ERROR;
 

@@ -54,6 +54,9 @@ error_func (GPContext __unused__ *context, const char *str, void __unused__ *dat
 	printf ("### %s\n", str);
 }
 
+static int file_list_calls;
+static int delete_file_calls;
+
 static int
 set_info_func (CameraFilesystem __unused__ *fs, const char __unused__ *folder,
 	       const char __unused__ *file,
@@ -83,6 +86,7 @@ file_list_func (CameraFilesystem __unused__ *fs, const char *folder,
 		void __unused__ *data, GPContext __unused__ *context)
 {
 	printf ("### -> The camera will list the files in '%s' here.\n", folder);
+	file_list_calls++;
 
 	if (!strcmp (folder, "/whatever")) {
 		gp_list_append (list, "file1", NULL);
@@ -127,8 +131,18 @@ delete_file_func (CameraFilesystem __unused__ *fs, const char *folder,
 		  void __unused__ *data, GPContext __unused__ *context)
 {
 	printf ("Here we should delete %s from folder %s...\n", file, folder);
+	delete_file_calls++;
 
 	return (GP_OK);
+}
+
+static int
+delete_all_error_func (CameraFilesystem __unused__ *fs,
+		       const char __unused__ *folder,
+		       void __unused__ *data,
+		       GPContext __unused__ *context)
+{
+	return GP_ERROR_NOT_SUPPORTED;
 }
 
 static CameraFilesystemFuncs fsfuncs = {
@@ -281,6 +295,41 @@ main ()
 	CHECK (gp_filesystem_delete_file (fs, "/whatever", "file3", context));
 
 	gp_filesystem_dump (fs);
+
+	printf ("*** Verifying deferred listing of a known file...\n");
+	CHECK (gp_filesystem_reset (fs));
+	file_list_calls = 0;
+	CHECK (gp_filesystem_append (fs, "/", "captured.file", context));
+	CHECK (gp_filesystem_get_info (fs, "/", "captured.file", &info, context));
+	if (file_list_calls != 0) {
+		fprintf (stderr, "Appending or looking up a known file listed its folder.\n");
+		return 1;
+	}
+	CHECK (count = gp_filesystem_count (fs, "/", context));
+	if (count != 0 || file_list_calls != 1) {
+		fprintf (stderr, "Counting files did not refresh the dirty folder.\n");
+		return 1;
+	}
+
+	printf ("*** Verifying delete-all fallback keeps cached files...\n");
+	{
+		CameraFilesystem *fallback_fs;
+		CameraFilesystemFuncs fallback_funcs = {
+			.del_file_func = delete_file_func,
+			.delete_all_func = delete_all_error_func,
+		};
+		CHECK (gp_filesystem_new (&fallback_fs));
+		CHECK (gp_filesystem_set_funcs (fallback_fs, &fallback_funcs, NULL));
+		CHECK (gp_filesystem_append (fallback_fs, "/", "one.file", context));
+		CHECK (gp_filesystem_append (fallback_fs, "/", "two.file", context));
+		delete_file_calls = 0;
+		CHECK (gp_filesystem_delete_all (fallback_fs, "/", context));
+		if (delete_file_calls != 2) {
+			fprintf (stderr, "Delete-all fallback did not delete cached files.\n");
+			return 1;
+		}
+		CHECK (gp_filesystem_free (fallback_fs));
+	}
 
 	printf ("*** Freeing file system...\n");
 	CHECK (gp_filesystem_free (fs));
