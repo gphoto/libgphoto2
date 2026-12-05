@@ -8666,6 +8666,12 @@ static struct deviceproptableu32 canon_eos_movieservoaf[] = {
 };
 GENERIC32TABLE(Canon_EOS_MovieServoAF,canon_eos_movieservoaf)
 
+static struct deviceproptableu32 canon_eos_silentshutter[] = {
+	{ N_("Off"),	0x0, 0 },
+	{ N_("On"),	0x1, 0 },
+};
+GENERIC32TABLE(Canon_EOS_SilentShutter,canon_eos_silentshutter)
+
 static struct deviceproptableu16 olympus_whitebalanceadjust[] = {
 	{"-7",	65529, 0},
 	{"-6",	65530, 0},
@@ -13409,6 +13415,7 @@ static struct submenu capture_settings_menu[] = {
 	{ N_("Pro Capture SH2 Pre-Shutter Frames"),"procapturesh2preshutter", PTP_DPC_OLYMPUS_ProCaptureSH2PreShutterFrames, PTP_VENDOR_GP_OLYMPUS_OMD, PTP_DTC_UINT16, _get_INT,               _put_INT },
 	{ N_("Face Detection"),                 "facedetection",            PTP_DPC_NIKON_FaceDetection,            PTP_VENDOR_NIKON,   PTP_DTC_UINT8,  _get_Nikon_FaceDetection,           _put_Nikon_FaceDetection },
 	{ N_("Movie Servo AF"),                 "movieservoaf",             PTP_DPC_CANON_EOS_MovieServoAF,         PTP_VENDOR_CANON,   PTP_DTC_UINT32, _get_Canon_EOS_MovieServoAF,        _put_Canon_EOS_MovieServoAF },
+	{ N_("Silent Shutter"),                 "silentshutter",            PTP_DPC_CANON_EOS_SilentShutterSetting, PTP_VENDOR_CANON,   PTP_DTC_UINT32, _get_Canon_EOS_SilentShutter,       _put_Canon_EOS_SilentShutter },
 	{ N_("Image Stabilization"),            "imagestabilization",       PTP_DPC_SONY_ImageStabilization,        PTP_VENDOR_SONY,    PTP_DTC_UINT8,  _get_Sony_ImageStabilization,       _put_Sony_ImageStabilization },
 	{ N_("Shutter Type"),                   "shuttertype",              PTP_DPC_SONY_ShutterType,               PTP_VENDOR_SONY,    PTP_DTC_UINT8,  _get_Sony_ShutterType,              _put_Sony_ShutterType },
 	{ N_("Focal Distance Meters"),          "focaldistancemeters",      PTP_DPC_SONY_FocalDistanceInMeter,      PTP_VENDOR_SONY,    PTP_DTC_UINT32, _get_Sony_FocalDistanceMeters,      _put_None },
