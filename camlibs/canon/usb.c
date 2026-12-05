@@ -814,7 +814,7 @@ canon_usb_get_body_id (Camera *camera, GPContext *context)
                         gp_context_error (context,
                                           _("canon_usb_get_body_id: "
                                             "Unexpected data length returned (%i bytes, expected %i)"),
-                                          bytes_read, 0x58);
+                                          bytes_read, 0x8);
                         return GP_ERROR_CORRUPTED_DATA;
                 }
                 break;
@@ -833,7 +833,7 @@ canon_usb_get_body_id (Camera *camera, GPContext *context)
                         gp_context_error (context,
                                           _("canon_usb_get_body_id: "
                                             "Unexpected data length returned (%i bytes, expected %i)"),
-                                          bytes_read, 0x58);
+                                          bytes_read, 0x8);
                         return GP_ERROR_CORRUPTED_DATA;
                 }
                 break;
@@ -1807,9 +1807,10 @@ canon_usb_get_file (Camera *camera, const char *name, unsigned char **data, unsi
                         return GP_ERROR_BAD_PARAMETERS;
                 }
                 htole32a (payload, 0x0);        /* get picture */
-                strncpy ( payload+offset, name, sizeof(payload)-offset-1 );
-                payload[offset + strlen (payload+offset)] = 0;
-                payload_length = offset + strlen (payload+offset) + 2;
+                /* name followed by two NUL bytes */
+                memset (payload + offset, 0, sizeof (payload) - offset);
+                memcpy (payload + offset, name, strlen (name));
+                payload_length = offset + strlen (name) + 2;
                 GP_DEBUG ( "canon_usb_get_file: payload 0x%08x:%s",
                            le32atoh(payload), payload+offset );
         }
@@ -1878,9 +1879,10 @@ canon_usb_get_thumbnail (Camera *camera, const char *name, unsigned char **data,
                                   "Supplied file name '%s' does not fit in payload buffer.", name);
                         return GP_ERROR_BAD_PARAMETERS;
                 }
-                strncpy ( payload+offset, name, sizeof(payload)-offset-1 );
-                payload[offset + strlen (payload+offset)] = 0;
-                payload_length = offset + strlen (payload+offset) + 2;
+                /* name followed by two NUL bytes */
+                memset (payload + offset, 0, sizeof (payload) - offset);
+                memcpy (payload + offset, name, strlen (name));
+                payload_length = offset + strlen (name) + 2;
 		htole32a (payload, 0x1);        /* get thumbnail */
                 GP_DEBUG ( "canon_usb_get_thumbnail: payload 0x%08x:%s",
                            le32atoh(payload), payload+offset );
