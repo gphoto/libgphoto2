@@ -354,78 +354,62 @@ delete_folder (CameraFilesystem *fs, CameraFilesystemFolder **folder)
 	return (GP_OK);
 }
 
-/* Returns NULL if the folder does not exist. If err is given and listing one of
- * the parent folders failed (e.g. camera disconnected), that error is stored
- * there, so callers can report it instead of "directory not found". */
+static CameraFilesystemFolder*
+find_folder_child (CameraFilesystemFolder *folder, const char *name, size_t length)
+{
+	CameraFilesystemFolder *child;
+	for (child = folder->folders; child; child = child->next)
+		if (strlen(child->name) == length && !strncmp(child->name, name, length))
+			return child;
+	return NULL;
+}
+
 static CameraFilesystemFolder*
 lookup_folder (
 	CameraFilesystem *fs,
 	CameraFilesystemFolder *folder, const char *foldername,
 	int *err, GPContext *context
 ) {
-	CameraFilesystemFolder	*f;
-	const char	*curpt = foldername;
-	const char	*s;
+	const char *current = foldername;
 
-	GP_LOG_D ("Lookup folder '%s'...", foldername);
 	while (folder) {
-		/* handle multiple slashes, and slashes at the end */
-		while (curpt[0]=='/')
-			curpt++;
-		if (!curpt[0]) {
-			GP_LOG_D ("Found! %s is %p", foldername, folder);
-			return folder;
-		}
-
-		s = strchr(curpt,'/');
-		/* Check if we need to load the folder ... */
-		if (folder->folders_dirty) {
-			CameraList	*list;
-			char		*copy = strdup (foldername);
-			size_t		len = curpt - foldername;
-			int		ret;
-			/*
-			 * The parent folder is dirty. List the folders in the parent
-			 * folder to make it clean.
-			 */
-			/* the characters _before_ curpt are /, cut the path there
-			 * (but keep the one of the root folder) */
-			while ((len > 1) && (copy[len-1] == '/'))
-				len--;
-			copy[len] = '\0';
-			GP_LOG_D ("Folder %s is dirty. "
-				"Listing folders in there to make folder clean...", copy);
-			ret = gp_list_new (&list);
+		CameraFilesystemFolder *child;
+		size_t length;
+		while (*current == '/') current++;
+		if (!*current) return folder;
+		length = strcspn(current, "/");
+		/* A known path does not require an inventory of its siblings. */
+		child = find_folder_child(folder, current, length);
+		if (!child && folder->folders_dirty) {
+			CameraList *list;
+			char *parent = strdup(foldername);
+			size_t parent_length;
+			int ret;
+			if (!parent) {
+				if (err) *err = GP_ERROR_NO_MEMORY;
+				return NULL;
+			}
+			parent_length = current - foldername;
+			while (parent_length > 1 && parent[parent_length - 1] == '/')
+				parent_length--;
+			parent[parent_length] = '\0';
+			ret = gp_list_new(&list);
 			if (ret == GP_OK) {
-				ret = gp_filesystem_list_folders (fs, copy, list, context);
-				gp_list_free (list);
+				ret = gp_filesystem_list_folders(fs, parent, list, context);
+				gp_list_free(list);
 			}
 			if (ret < GP_OK) {
-				GP_LOG_D ("Making folder %s clean failed: %d", copy, ret);
-				if (err)
-					*err = ret;
+				GP_LOG_D ("Making folder %s clean failed: %d", parent, ret);
+				if (err) *err = ret;
 			} else {
-				GP_LOG_D ("Done making folder %s clean...", copy);
+				GP_LOG_D ("Done making folder %s clean...", parent);
 			}
-			free (copy);
+			free(parent);
+			if (ret < GP_OK) return NULL;
+			child = find_folder_child(folder, current, length);
 		}
-		f = folder->folders;
-		while (f) {
-			if (s) {
-				if (!strncmp(f->name,curpt, (s-curpt)) &&
-				    ((ssize_t)strlen(f->name) == (s-curpt))
-				) {
-					folder = f;
-					curpt = s;
-					break;
-				}
-			} else {
-				if (!strcmp(f->name,curpt))
-					return f;
-			}
-			f = f->next;
-		}
-		folder = f;
+		folder = child;
+		current += length;
 	}
 	return NULL;
 }
@@ -450,40 +434,28 @@ lookup_folder_file (
 	CameraFilesystemFolder **xfolder, CameraFilesystemFile **xfile,
 	GPContext *context
 ) {
-	CameraFilesystemFolder*	xf;
-	CameraFilesystemFile*	f;
+	CameraFilesystemFolder *parent;
+	int attempt;
 
-	GP_LOG_D ("Lookup folder %s file %s", folder, filename);
-	CR (find_folder (fs, folder, &xf, context));
-	/* Check if we need to load the filelist of the folder ... */
-	if (xf->files_dirty) {
-		CameraList	*list;
-		int		ret;
-		/*
-		 * The folder is dirty. List the files in it to make it clean.
-		 */
-		GP_LOG_D ("Folder %s is dirty. "
-			"Listing files in there to make folder clean...", folder);
-		ret = gp_list_new (&list);
-		if (ret == GP_OK) {
-			ret = gp_filesystem_list_files (fs, folder, list, context);
-			gp_list_free (list);
-			GP_LOG_D ("Done making folder %s clean...", folder);
+	CR (find_folder (fs, folder, &parent, context));
+	for (attempt = 0; attempt < 2; attempt++) {
+		CameraFilesystemFile *file;
+		for (file = parent->files; file; file = file->next) {
+			if (!strcmp(file->name, filename)) {
+				*xfolder = parent;
+				*xfile = file;
+				return GP_OK;
+			}
 		}
-		if (ret != GP_OK) {
-			GP_LOG_D ("Making folder %s clean failed: %d", folder, ret);
-			return ret;
+		if (!parent->files_dirty || attempt) break;
+		{
+			CameraList *list;
+			int ret;
+			CR(gp_list_new(&list));
+			ret = gp_filesystem_list_files(fs, folder, list, context);
+			gp_list_free(list);
+			CR(ret);
 		}
-	}
-
-	f = xf->files;
-	while (f) {
-		if (!strcmp (f->name, filename)) {
-			*xfile = f;
-			*xfolder = xf;
-			return GP_OK;
-		}
-		f = f->next;
 	}
 	return GP_ERROR_FILE_NOT_FOUND;
 }
@@ -552,52 +524,25 @@ append_to_folder (CameraFilesystemFolder *folder,
 	const char *foldername,
 	CameraFilesystemFolder **newfolder
 ) {
-	CameraFilesystemFolder	*f;
-	const char	*s;
-
-	GP_LOG_D ("Append to folder %p/%s - %s", folder, folder->name, foldername);
-	/* Handle multiple slashes, and slashes at the end */
-	while (foldername[0]=='/')
-		foldername++;
-	if (!foldername[0]) {
+	CameraFilesystemFolder *child;
+	size_t length;
+	while (*foldername == '/') foldername++;
+	if (!*foldername) {
 		if (newfolder) *newfolder = folder;
-		return (GP_OK);
+		return GP_OK;
 	}
-
-	s = strchr(foldername,'/');
-	f = folder->folders;
-	while (f) {
-		if (s) {
-			if (!strncmp(f->name,foldername, (s-foldername)) &&
-			    ((ssize_t)strlen(f->name) == (s-foldername))
-			)
-				return append_to_folder (f, s+1, newfolder);
-		} else {
-			if (!strcmp(f->name,foldername)) {
-				if (newfolder) *newfolder = f;
-				return (GP_OK);
-			}
-		}
-		f = f->next;
-	}
-	/* Not found ... create new folder */
-	if (s) {
-		CameraFilesystemFolder	*created;
-		char *x;
+	length = strcspn(foldername, "/");
+	child = find_folder_child(folder, foldername, length);
+	if (!child) {
+		char *name;
 		int ret;
-
-		C_MEM (x = calloc ((s-foldername)+1,1));
-		memcpy (x, foldername, (s-foldername));
-		x[s-foldername] = 0;
-		ret = append_folder_one (folder, x, &created);
-		free (x);
-		CR (ret);
-		/* ... and the rest of the path in there */
-		return append_to_folder (created, s+1, newfolder);
-	} else {
-		CR (append_folder_one (folder, foldername, newfolder));
+		C_MEM(name = calloc(length + 1, 1));
+		memcpy(name, foldername, length);
+		ret = append_folder_one(folder, name, &child);
+		free(name);
+		CR(ret);
 	}
-	return (GP_OK);
+	return append_to_folder(child, foldername + length, newfolder);
 }
 
 static int
@@ -778,22 +723,10 @@ gp_filesystem_append (CameraFilesystem *fs, const char *folder,
 	CA (folder, context);
 
 	GP_LOG_D ("Append %s/%s to filesystem", folder, filename ? filename : "");
-	/* Check folder for existence, if not, create it. */
-	f = lookup_folder (fs, fs->rootfolder, folder, NULL, context);
-	if (!f)
-		CR (append_folder (fs, folder, &f, context));
-	/* Just the folder was to be appended */
-	if (!filename)
-		return (GP_OK);
-	if (f->files_dirty) { /* Need to load folder from driver first ... capture case */
-		CameraList	*xlist;
-		int ret;
-
-		CR (gp_list_new (&xlist));
-		ret = gp_filesystem_list_files (fs, folder, xlist, context);
-		gp_list_free (xlist);
-		CR (ret);
-	}
+	/* This is a known file notification, not a request to list the card.
+	 * Keep dirty flags: an explicit listing must still fetch older files. */
+	CR (append_folder (fs, folder, &f, context));
+	if (!filename) return GP_OK;
 	ret = internal_append (fs, f, filename, context);
 	if (ret == GP_ERROR_FILE_EXISTS) /* not an error here ... just in case we add files twice to the list */
 		ret = GP_OK;
@@ -1118,6 +1051,15 @@ gp_filesystem_count (CameraFilesystem *fs, const char *folder,
 
 	CR (find_folder (fs, folder, &f, context));
 
+	if (f->files_dirty) {
+		CameraList *list;
+		int ret;
+		CR (gp_list_new (&list));
+		ret = gp_filesystem_list_files (fs, folder, list, context);
+		gp_list_free (list);
+		CR (ret);
+	}
+
 	x = 0;
 	file = f->files;
 	while (file) {
@@ -1382,6 +1324,15 @@ gp_filesystem_name (CameraFilesystem *fs, const char *folder, int filenumber,
 
 	CR (find_folder (fs, folder, &f, context));
 
+	if (f->files_dirty) {
+		CameraList *list;
+		int ret;
+		CR (gp_list_new (&list));
+		ret = gp_filesystem_list_files (fs, folder, list, context);
+		gp_list_free (list);
+		CR (ret);
+	}
+
 	file = f->files;
 	for (count = 0; file && (count != filenumber); count++)
 		file = file->next;
@@ -1414,7 +1365,6 @@ gp_filesystem_number (CameraFilesystem *fs, const char *folder,
 {
 	CameraFilesystemFolder	*f;
 	CameraFilesystemFile	*file;
-	CameraList *list;
 	int num;
 
 	C_PARAMS (fs && folder && filename);
@@ -1422,6 +1372,15 @@ gp_filesystem_number (CameraFilesystem *fs, const char *folder,
 	CA (folder, context);
 
 	CR (find_folder (fs, folder, &f, context));
+
+	if (f->files_dirty) {
+		CameraList *list;
+		int ret;
+		CR (gp_list_new (&list));
+		ret = gp_filesystem_list_files (fs, folder, list, context);
+		gp_list_free (list);
+		CR (ret);
+	}
 
 	file = f->files;
 	num = 0;
@@ -1432,17 +1391,9 @@ gp_filesystem_number (CameraFilesystem *fs, const char *folder,
 		file = file->next;
 	}
 
-	/* Ok, we didn't find the file. Is the folder dirty? */
-	if (!f->files_dirty) {
-		gp_context_error (context, _("File '%s' could not be found "
-			"in folder '%s'."), filename, folder);
-		return (GP_ERROR_FILE_NOT_FOUND);
-	}
-	/* The folder is dirty. List all files to make it clean */
-	CR (gp_list_new(&list));
-	CL (gp_filesystem_list_files (fs, folder, list, context), list);
-	gp_list_free(list);
-	return (gp_filesystem_number (fs, folder, filename, context));
+	gp_context_error (context, _("File '%s' could not be found "
+		"in folder '%s'."), filename, folder);
+	return (GP_ERROR_FILE_NOT_FOUND);
 }
 
 static int
