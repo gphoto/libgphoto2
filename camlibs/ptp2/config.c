@@ -1739,6 +1739,64 @@ GENERIC16TABLE(Olympus_AFAreaSetting,olympus_afareasetting)
 /* AF target position: index = y * 39 + x (0-based). */
 #define OLYMPUS_AF_GRID_W 39
 
+/* AF rectangles are supplied by the camera, in a reference image space.
+ * Each list has a type, width/height and 1053 packed H,W,Y,X rectangles. */
+static char *
+olympus_af_frames_text (const unsigned char *data, unsigned int size)
+{
+	unsigned int lists, frames, i, j, offset;
+	size_t capacity;
+	char *text, *out;
+	if (!data || size < 8 || size > 131072) return NULL;
+	lists = dtoh16a(data);
+	if (!lists || lists > 16 || size <= 2 + lists * 6 ||
+	    (size - 2 - lists * 6) % (lists * 8)) return NULL;
+	frames = (size - 2 - lists * 6) / (lists * 8);
+	if (frames != 39 * 27) return NULL;
+	capacity = (size_t)lists * (frames * 64 + 128) + 1;
+	text = malloc(capacity);
+	if (!text) return NULL;
+	out = text;
+	out += sprintf(out, "Grid: 39 x 27\n");
+	for (i = 0, offset = 2; i < lists; i++) {
+		unsigned int type = dtoh16a(data + offset);
+		unsigned int width = dtoh16a(data + offset + 2), height = dtoh16a(data + offset + 4);
+		if (!width || !height) { free(text); return NULL; }
+		out += sprintf(out, "Table %u, image size %u x %u\n", type, width, height);
+		offset += 6;
+		for (j = 0; j < frames; j++, offset += 8)
+			out += sprintf(out, "(%u,%u): H=%u W=%u Y=%u X=%u\n",
+				j % OLYMPUS_AF_GRID_W, j / OLYMPUS_AF_GRID_W,
+				dtoh16a(data + offset + 6), dtoh16a(data + offset + 4),
+				dtoh16a(data + offset + 2), dtoh16a(data + offset));
+	}
+	return text;
+}
+
+static int
+_get_Olympus_AFTargetFrames(CONFIG_GET_ARGS)
+{
+	PTPParams *params = &camera->pl->params;
+	PTPContainer request = {0};
+	unsigned char *data = NULL;
+	unsigned int size = 0;
+	char *text;
+	uint16_t response;
+	int result;
+	request.Code = PTP_OC_OLYMPUS_OMD_GetAFTargetFrames;
+	response = ptp_transaction(params, &request, PTP_DP_GETDATA, 0, &data, &size);
+	if (response != PTP_RC_OK) { free(data); return translate_ptp_result(response); }
+	text = olympus_af_frames_text(data, size);
+	free(data);
+	if (!text) return GP_ERROR_NOT_SUPPORTED;
+	result = gp_widget_new(GP_WIDGET_TEXT, _(menu->label), widget);
+	if (result == GP_OK) result = gp_widget_set_name(*widget, menu->name);
+	if (result == GP_OK) result = gp_widget_set_readonly(*widget, 1);
+	if (result == GP_OK) result = gp_widget_set_value(*widget, text);
+	free(text);
+	return result;
+}
+
 static int
 _get_Olympus_AFPoint(CONFIG_GET_ARGS) {
 	char buf[32];
@@ -13118,6 +13176,7 @@ static struct submenu capture_settings_menu[] = {
 	{ N_("Effect Mode"),                    "effectmode",               PTP_DPC_EffectMode,                     0,                  PTP_DTC_UINT16, _get_EffectMode,                    _put_EffectMode },
 	{ N_("Effect Mode"),                    "effectmode",               PTP_DPC_NIKON_EffectMode,               PTP_VENDOR_NIKON,   PTP_DTC_UINT8,  _get_NIKON_EffectMode,              _put_NIKON_EffectMode },
 	{ N_("AF Area Setting"),                "afareasetting",            PTP_DPC_OLYMPUS_AFAreaSetting,          PTP_VENDOR_GP_OLYMPUS_OMD, PTP_DTC_UINT16, _get_Olympus_AFAreaSetting,  _put_Olympus_AFAreaSetting },
+	{ N_("AF Target Frames"), "aftargetframes", 0, PTP_VENDOR_GP_OLYMPUS_OMD, PTP_OC_OLYMPUS_OMD_GetAFTargetFrames, _get_Olympus_AFTargetFrames, _put_None },
 	{ N_("AF Point"),                       "afpoint",                  PTP_DPC_OLYMPUS_AFArea,                 PTP_VENDOR_GP_OLYMPUS_OMD, PTP_DTC_UINT16, _get_Olympus_AFPoint,        _put_Olympus_AFPoint },
 	{ N_("Exposure Program"),               "expprogram",               PTP_DPC_OLYMPUS_ExposureProgramMode,    PTP_VENDOR_GP_OLYMPUS_OMD, PTP_DTC_UINT16, _get_Olympus_ExposureProgram,_put_Olympus_ExposureProgram },
 	{ N_("Custom Mode"),                    "custommode",               PTP_DPC_OLYMPUS_CustomMode,             PTP_VENDOR_GP_OLYMPUS_OMD, PTP_DTC_UINT16, _get_Olympus_CustomMode,     _put_Olympus_CustomMode },
