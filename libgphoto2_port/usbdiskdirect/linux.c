@@ -256,6 +256,10 @@ gp_port_usbdiskdirect_open (GPPort *port)
 	const int max_tries = 5;
 	const char *path = port->settings.usbdiskdirect.path;
 
+	/* Opening it again would leak the descriptor, and keep its lock. */
+	if (port->pl->fd != -1)
+		return GP_OK;
+
 	result = gp_port_usbdiskdirect_lock (port, path);
 	if (result != GP_OK) {
 		for (i = 0; i < max_tries; i++) {
