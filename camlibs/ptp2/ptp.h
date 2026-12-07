@@ -4383,6 +4383,15 @@ struct _PTPParams {
 	 */
 	uint32_t		eos_zoompos_x;
 	uint32_t		eos_zoompos_y;
+	/*
+	 * First AF frame (x,y,w,h in sensor pixels) from the type-8 LV record
+	 * of the last GetViewFinderData (0x9153) reply, returned by eosafframe.
+	 * All 0 when that reply had none.
+	 */
+	uint32_t		eos_afframe_x;
+	uint32_t		eos_afframe_y;
+	uint32_t		eos_afframe_w;
+	uint32_t		eos_afframe_h;
 
 	/* PTP: Nikon specifics */
 	int			controlmode;
