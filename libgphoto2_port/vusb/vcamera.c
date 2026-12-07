@@ -52,7 +52,8 @@
 static int ptp_inject_interrupt(vcamera*cam, int when, uint16_t code, int nparams, uint32_t param1, uint32_t transid);
 
 static uint32_t get_32bit_le(unsigned char *data) {
-	return	data[0]	| (data[1] << 8) | (data[2] << 16) | (data[3] << 24);
+	/* unsigned, as shifting a byte of 0x80 or more by 24 overflows an int */
+	return	data[0]	| (data[1] << 8) | (data[2] << 16) | ((uint32_t)data[3] << 24);
 }
 
 static uint16_t get_16bit_le(unsigned char *data) {
@@ -1969,7 +1970,7 @@ vcam_read(vcamera*cam, int ep, unsigned char *data, int bytes) {
 				if (hasread != 4)
 					return GP_ERROR_IO_READ;
 
-				toread = data[0] | (data[1]<<8) | (data[2]<<16) | (data[3]<<24);
+				toread = get_32bit_le (data);
 
 				if (toread > bytes) {
 					cam->fuzzpending = toread - bytes;
