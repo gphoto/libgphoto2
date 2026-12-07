@@ -957,7 +957,7 @@ gp_port_usb_msg_interface_write (GPPort *port, int request,
 
 	CHECK_INIT (port);
 
-	CHECK_SUPP (port, "msg_build", port->pc->ops->msg_interface_write);
+	CHECK_SUPP (port, "msg_interface_write", port->pc->ops->msg_interface_write);
 	retval = port->pc->ops->msg_interface_write(port, request,
 			value, index, bytes, size);
 	CHECK_RESULT (retval);
@@ -994,7 +994,7 @@ gp_port_usb_msg_interface_read (GPPort *port, int request, int value, int index,
 
 	CHECK_INIT (port);
 
-	CHECK_SUPP (port, "msg_read", port->pc->ops->msg_interface_read);
+	CHECK_SUPP (port, "msg_interface_read", port->pc->ops->msg_interface_read);
 	retval = port->pc->ops->msg_interface_read (port, request,
 			value, index, bytes, size);
 	CHECK_RESULT (retval);
@@ -1039,7 +1039,7 @@ gp_port_usb_msg_class_write (GPPort *port, int request,
 
 	CHECK_INIT (port);
 
-	CHECK_SUPP (port, "msg_build", port->pc->ops->msg_class_write);
+	CHECK_SUPP (port, "msg_class_write", port->pc->ops->msg_class_write);
 	retval = port->pc->ops->msg_class_write(port, request,
 			value, index, bytes, size);
 	CHECK_RESULT (retval);
@@ -1076,7 +1076,7 @@ gp_port_usb_msg_class_read (GPPort *port, int request, int value, int index,
 
 	CHECK_INIT (port);
 
-	CHECK_SUPP (port, "msg_read", port->pc->ops->msg_class_read);
+	CHECK_SUPP (port, "msg_class_read", port->pc->ops->msg_class_read);
 	retval = port->pc->ops->msg_class_read (port, request,
 			value, index, bytes, size);
 	CHECK_RESULT (retval);
