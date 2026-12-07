@@ -284,20 +284,26 @@ gp_port_usbdiskdirect_open (GPPort *port)
 static int
 gp_port_usbdiskdirect_close (GPPort *port)
 {
+	int result = GP_OK;
+
 	if (!port || port->pl->fd == -1)
 		return GP_OK;
 
 	if (close (port->pl->fd) == -1) {
 		gp_port_set_error (port, _("Could not close "
 			"'%s' (%m)."), port->settings.usbdiskdirect.path);
-		return GP_ERROR_IO;
+		result = GP_ERROR_IO;
 	}
+	/*
+	 * The descriptor is released even when close fails (and closing it
+	 * again could close another one reusing it), so unlock it too.
+	 */
 	port->pl->fd = -1;
 
 	CHECK (gp_port_usbdiskdirect_unlock (port,
 					port->settings.usbdiskdirect.path))
 
-	return GP_OK;
+	return result;
 }
 
 static int gp_port_usbdiskdirect_seek (GPPort *port, int offset, int whence)
