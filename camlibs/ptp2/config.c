@@ -9573,10 +9573,15 @@ _put_Canon_EOS_Zoom(CONFIG_PUT_ARGS) {
  * all kind of pairs */
 static int
 _get_Canon_EOS_ZoomPosition(CONFIG_GET_ARGS) {
+	PTPParams	*params = &(camera->pl->params);
+	char		buf[32];
+
 	gp_widget_new (GP_WIDGET_TEXT, _(menu->label), widget);
 	gp_widget_set_name (*widget, menu->name);
 
-	gp_widget_set_value (*widget, "0,0");
+	/* Only reported in the live view data, so this is from the last frame. */
+	sprintf (buf, "%u,%u", params->eos_zoompos_x, params->eos_zoompos_y);
+	gp_widget_set_value (*widget, buf);
 	return (GP_OK);
 }
 

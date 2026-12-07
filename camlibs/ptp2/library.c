@@ -3670,6 +3670,24 @@ camera_capture_stream_preview (Camera *camera, CameraFile *file, GPContext *cont
 	return GP_ERROR_NOT_SUPPORTED;
 }
 
+/* GetViewFinderData record types besides the JPEG and the histogram.
+ * Layouts as seen on the EOS R50. */
+#define PTP_CANON_EOS_LV_SEG_ZOOMPOSITION	5
+
+/* Cache the values the config getters return from such a record. */
+static void
+canon_eos_cache_lv_record (PTPParams *params, unsigned char *xdata, uint32_t len, uint32_t type)
+{
+	switch (type) {
+	case PTP_CANON_EOS_LV_SEG_ZOOMPOSITION:	/* x,y (uint32 each) */
+		if (len >= 16) {
+			params->eos_zoompos_x = dtoh32a(xdata+8);
+			params->eos_zoompos_y = dtoh32a(xdata+12);
+		}
+		break;
+	}
+}
+
 static int
 camera_capture_preview (Camera *camera, CameraFile *file, GPContext *context)
 {
@@ -3772,6 +3790,7 @@ camera_capture_preview (Camera *camera, CameraFile *file, GPContext *context)
 				 * ... data ...
 				 *
 				 * 1 / 9 / 11: JPEG preview
+				 * 5: zoom position, cached by canon_eos_cache_lv_record
 				 * 17 (0x11): planar YRGB histogram (4096 bytes), cached below
 				 */
 
@@ -3809,7 +3828,8 @@ camera_capture_preview (Camera *camera, CameraFile *file, GPContext *context)
 						if (len > (size-(xdata-data))) {
 							len = size;
 							GP_LOG_E ("len=%d larger than rest size %ld", len, (size-(xdata-data)));
-						}
+						} else
+							canon_eos_cache_lv_record (params, xdata, len, type);
 						GP_LOG_DATA ((char*)xdata, len, "get_viewfinder_image header:");
 						xdata = xdata+len;
 						continue;
@@ -3854,6 +3874,7 @@ camera_capture_preview (Camera *camera, CameraFile *file, GPContext *context)
 							} else {
 								GP_LOG_D ("get_viewfinder_image header: len=%d type=%d", len, type);
 								GP_LOG_DATA ((char*)xdata, len, "get_viewfinder_image header:");
+								canon_eos_cache_lv_record (params, xdata, len, type);
 							}
 							xdata = xdata+len;
 						}
