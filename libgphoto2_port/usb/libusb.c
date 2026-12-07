@@ -488,26 +488,37 @@ gp_port_usb_check_int (GPPort *port, char *bytes, int size, int timeout)
 	return ret;
 }
 
+/* Sends a control message, returning how many bytes were transferred */
+static int
+gp_port_usb_msg (GPPort *port, int requesttype, int request, int value,
+	int index, char *bytes, int size, int default_error)
+{
+	int ret;
+
+	C_PARAMS (port && port->pl->dh);
+
+	ret = usb_control_msg (port->pl->dh, requesttype, request, value,
+			       index, bytes, size, port->timeout);
+	/* not the negative errno, it would be taken for another error */
+	if (ret < 0)
+		return gp_port_usb_translate_error (ret, default_error);
+	return ret;
+}
+
 static int
 gp_port_usb_msg_write_lib(GPPort *port, int request, int value, int index,
 	char *bytes, int size)
 {
-	C_PARAMS (port && port->pl->dh);
-
-	return usb_control_msg(port->pl->dh,
-		USB_TYPE_VENDOR | USB_RECIP_DEVICE,
-		request, value, index, bytes, size, port->timeout);
+	return gp_port_usb_msg (port, USB_TYPE_VENDOR | USB_RECIP_DEVICE,
+		request, value, index, bytes, size, GP_ERROR_IO_WRITE);
 }
 
 static int
 gp_port_usb_msg_read_lib(GPPort *port, int request, int value, int index,
 	char *bytes, int size)
 {
-	C_PARAMS (port && port->pl->dh);
-
-	return usb_control_msg(port->pl->dh,
-		USB_TYPE_VENDOR | USB_RECIP_DEVICE | USB_ENDPOINT_IN,
-		request, value, index, bytes, size, port->timeout);
+	return gp_port_usb_msg (port, USB_TYPE_VENDOR | USB_RECIP_DEVICE | USB_ENDPOINT_IN,
+		request, value, index, bytes, size, GP_ERROR_IO_READ);
 }
 
 /* The next two functions support the nonstandard request types 0x41 (write)
@@ -518,11 +529,8 @@ static int
 gp_port_usb_msg_interface_write_lib(GPPort *port, int request,
 	int value, int index, char *bytes, int size)
 {
-	C_PARAMS (port && port->pl->dh);
-
-	return usb_control_msg(port->pl->dh,
-		USB_TYPE_VENDOR | USB_RECIP_INTERFACE,
-		request, value, index, bytes, size, port->timeout);
+	return gp_port_usb_msg (port, USB_TYPE_VENDOR | USB_RECIP_INTERFACE,
+		request, value, index, bytes, size, GP_ERROR_IO_WRITE);
 }
 
 
@@ -530,11 +538,8 @@ static int
 gp_port_usb_msg_interface_read_lib(GPPort *port, int request,
 	int value, int index, char *bytes, int size)
 {
-	C_PARAMS (port && port->pl->dh);
-
-	return usb_control_msg(port->pl->dh,
-		USB_TYPE_VENDOR | USB_RECIP_INTERFACE | USB_ENDPOINT_IN,
-		request, value, index, bytes, size, port->timeout);
+	return gp_port_usb_msg (port, USB_TYPE_VENDOR | USB_RECIP_INTERFACE | USB_ENDPOINT_IN,
+		request, value, index, bytes, size, GP_ERROR_IO_READ);
 }
 
 
@@ -546,11 +551,8 @@ static int
 gp_port_usb_msg_class_write_lib(GPPort *port, int request,
 	int value, int index, char *bytes, int size)
 {
-	C_PARAMS (port && port->pl->dh);
-
-	return usb_control_msg(port->pl->dh,
-		USB_TYPE_CLASS | USB_RECIP_INTERFACE,
-		request, value, index, bytes, size, port->timeout);
+	return gp_port_usb_msg (port, USB_TYPE_CLASS | USB_RECIP_INTERFACE,
+		request, value, index, bytes, size, GP_ERROR_IO_WRITE);
 }
 
 
@@ -558,11 +560,8 @@ static int
 gp_port_usb_msg_class_read_lib(GPPort *port, int request,
 	int value, int index, char *bytes, int size)
 {
-	C_PARAMS (port && port->pl->dh);
-
-	return usb_control_msg(port->pl->dh,
-		USB_TYPE_CLASS | USB_RECIP_INTERFACE | USB_ENDPOINT_IN,
-		request, value, index, bytes, size, port->timeout);
+	return gp_port_usb_msg (port, USB_TYPE_CLASS | USB_RECIP_INTERFACE | USB_ENDPOINT_IN,
+		request, value, index, bytes, size, GP_ERROR_IO_READ);
 }
 
 /*
