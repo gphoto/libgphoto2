@@ -276,7 +276,14 @@ gp_port_usb_open (GPPort *port)
 	GP_LOG_D ("gp_port_usb_open(%p)", port);
 	C_PARAMS (port);
 	if (!port->pl->d) {
+		/* e.g. the device was unplugged since the port was listed */
 		ret = gp_port_usb_find_path_lib(port);
+		if (ret == GP_ERROR_IO_USB_FIND)
+			gp_port_set_error (port, _("Could not find the USB device at '%s'. "
+						   "Make sure it is still connected."),
+					   port->settings.usb.port);
+		if (ret < GP_OK)
+			return ret;
 		C_PARAMS (port->pl->d);
 	}
 
