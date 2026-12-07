@@ -396,7 +396,7 @@ gp_port_write (GPPort *port, const char *data, int size)
 
 	gp_log (GP_LOG_DATA, __func__, "Writing %i = 0x%x bytes to port...", size, size);
 
-	C_PARAMS (port && data);
+	C_PARAMS (port && data && size >= 0);
 	CHECK_INIT (port);
 
 	/* Check if we wrote all bytes */
@@ -431,7 +431,7 @@ gp_port_read (GPPort *port, char *data, int size)
 
 	gp_log (GP_LOG_DATA, __func__, "Reading %i = 0x%x bytes from port...", size, size);
 
-	C_PARAMS (port);
+	C_PARAMS (port && data && size >= 0);
 	CHECK_INIT (port);
 
 	/* Check if we read as many bytes as expected */
@@ -471,7 +471,7 @@ gp_port_check_int (GPPort *port, char *data, int size)
 
 	gp_log (GP_LOG_DATA, __func__, "Reading %i = 0x%x bytes from interrupt endpoint...", size, size);
 
-	C_PARAMS (port);
+	C_PARAMS (port && data && size >= 0);
 	CHECK_INIT (port);
 
 	/* Check if we read as many bytes as expected */
@@ -504,7 +504,7 @@ gp_port_check_int_fast (GPPort *port, char *data, int size)
 
 	gp_log (GP_LOG_DATA, __func__, "Reading %i = 0x%x bytes from interrupt endpoint...", size, size);
 
-	C_PARAMS (port);
+	C_PARAMS (port && data && size >= 0);
 	CHECK_INIT (port);
 
 	/* Check if we read as many bytes as expected */
