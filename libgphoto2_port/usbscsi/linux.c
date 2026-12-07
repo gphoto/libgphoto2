@@ -288,8 +288,12 @@ gp_port_usbscsi_close (GPPort *port)
 	if (close (port->pl->fd) == -1) {
 		gp_port_set_error (port, _("Could not close "
 			"'%s' (%m)."), port->settings.usbscsi.path);
-		return GP_ERROR_IO;
+		result = GP_ERROR_IO;
 	}
+	/*
+	 * The descriptor is released even when close fails (and closing it
+	 * again could close another one reusing it).
+	 */
 	port->pl->fd = -1;
 
 	return result;
