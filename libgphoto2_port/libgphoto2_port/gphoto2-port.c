@@ -1140,11 +1140,14 @@ int gp_port_send_scsi_cmd (GPPort *port, int to_dev,
 {
 	int retval;
 
+	/* Before logging the buffers: they must be there, and that large. */
+	C_PARAMS (port && cmd && cmd_size > 0 && sense && sense_size > 0 &&
+		  data_size >= 0 && (data || !data_size));
+
 	GP_LOG_DATA (cmd, cmd_size, "Sending scsi cmd:");
 	if (to_dev && data_size)
 		GP_LOG_DATA (data, data_size, "with scsi cmd data:");
 
-	C_PARAMS (port);
 	CHECK_INIT (port);
 
 	memset (sense, 0, sense_size);
@@ -1154,7 +1157,10 @@ int gp_port_send_scsi_cmd (GPPort *port, int to_dev,
 
 	GP_LOG_D ("scsi cmd result: %d", retval);
 
-	if (sense[0] != 0) {
+	/* Decoded up to byte 17, as fixed format sense data, if there are */
+	if (sense[0] != 0 && sense_size < 18) {
+		GP_LOG_DATA (sense, sense_size, "sense data:");
+	} else if (sense[0] != 0) {
 		GP_LOG_DATA (sense, sense_size, "sense data:");
 		/* https://secure.wikimedia.org/wikipedia/en/wiki/Key_Code_Qualifier */
 		GP_LOG_D ("sense decided:");
