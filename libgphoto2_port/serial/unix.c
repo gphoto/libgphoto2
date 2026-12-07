@@ -401,11 +401,11 @@ gp_port_serial_open (GPPort *dev)
 	result = gp_port_serial_lock (dev, port);
 	if (result != GP_OK) {
 		for (i = 0; i < max_tries; i++) {
+			GP_LOG_D ("Failed to get a lock, trying again...");
+			sleep (1);
 			result = gp_port_serial_lock (dev, port);
 			if (result == GP_OK)
 				break;
-			GP_LOG_D ("Failed to get a lock, trying again...");
-			sleep (1);
 		}
 		CHECK (result);
 	}
