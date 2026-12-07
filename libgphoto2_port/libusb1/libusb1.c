@@ -758,13 +758,21 @@ gp_libusb1_write (GPPort *port, const char *bytes, int size)
 static int
 gp_libusb1_read(GPPort *port, char *bytes, int size)
 {
-	int curread;
+	int curread = 0, ret;
 
 	C_PARAMS (port && port->pl->dh);
 
-	C_LIBUSB_QUIET_TIMEOUT (libusb_bulk_transfer (port->pl->dh, port->settings.usb.inep,
-			(unsigned char*)bytes, size, &curread, port->timeout),
-		  GP_ERROR_IO_READ );
+	ret = libusb_bulk_transfer (port->pl->dh, port->settings.usb.inep,
+			(unsigned char*)bytes, size, &curread, port->timeout);
+	/*
+	 * Hand over what was read before timing out, rather than drop it,
+	 * it would be missing from the next read.
+	 */
+	if (ret == LIBUSB_ERROR_TIMEOUT && curread > 0) {
+		GP_LOG_D ("Timed out after reading %d of %d bytes", curread, size);
+		ret = LIBUSB_SUCCESS;
+	}
+	C_LIBUSB_QUIET_TIMEOUT (ret, GP_ERROR_IO_READ);
 
 #ifdef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
 	write(port->pl->logfd, bytes, curread);
