@@ -334,6 +334,22 @@ typedef struct _PTPIPHeader PTPIPHeader;
 #define PTP_OC_CANON_PairingComplete		0x9035
 #define PTP_OC_CANON_GetWirelessMAXChannel	0x9036
 
+/* Event procedure (service) interface, names from Magic Lantern's ptpcam
+ * (tools/ptpcam/ptp-eos-oc.h). The EOS R50, M50 Mark II and M6 Mark II
+ * list 0x9060, not 0x9052/0x9053. */
+#define PTP_OC_CANON_InitiateEventProc0		0x9050
+#define PTP_OC_CANON_TerminateEventProc_051	0x9051
+#define PTP_OC_CANON_ExecuteEventProc		0x9052
+#define PTP_OC_CANON_GetEventProcReturnData	0x9053
+#define PTP_OC_CANON_IsEventProcRunning		0x9057
+#define PTP_OC_CANON_QuerySizeOfTransparentMemory	0x9058
+#define PTP_OC_CANON_LoadTransparentMemory	0x9059
+#define PTP_OC_CANON_SaveTransparentMemory	0x905A
+#define PTP_OC_CANON_QuickLoadTransparentMemory	0x905B
+#define PTP_OC_CANON_InitiateEventProc1		0x905C
+#define PTP_OC_CANON_TerminateEventProc_05D	0x905D
+#define PTP_OC_CANON_IsNeoKabotanProcMode	0x9060
+
 #define PTP_OC_CANON_GetWebServiceSpec		0x9068 /* no args */
 /* data returned:
 0000  1e 00 00 00 02 00 68 90-1a 00 00 00 00 01 08 00  ......h.........
@@ -507,12 +523,19 @@ typedef struct _PTPIPHeader PTPIPHeader;
 #define PTP_OC_CANON_EOS_ClickWB		0x9157 /* 2 args: x,y */
 #define PTP_OC_CANON_EOS_Zoom			0x9158 /* 1 arg: zoom */
 #define PTP_OC_CANON_EOS_ZoomPosition		0x9159 /* 2 args: x,y */
-#define PTP_OC_CANON_EOS_SetLiveAfFrame		0x915A /* sends data? */
+/* 915a: no args, 28 bytes of data accepted by the EOS R50, all uint32:
+ * count (1), two values of unknown meaning, then x, y (the centre of the
+ * frame), width, height in sensor pixels. The R50 moves the AF frame there
+ * and ignores width and height. */
+#define PTP_OC_CANON_EOS_SetLiveAfFrame		0x915A
 #define PTP_OC_CANON_EOS_TouchAfPosition	0x915B /* 3 args: type,x,y */
 #define PTP_OC_CANON_EOS_SetLvPcFlavoreditMode	0x915C /* 1 arg */
 #define PTP_OC_CANON_EOS_SetLvPcFlavoreditParam	0x915D /* 1 arg */
 #define PTP_OC_CANON_EOS_RequestSensorCleaning	0x915E /* 1 arg? */
 #define PTP_OC_CANON_EOS_AfCancel		0x9160
+/* 9162, 9163, 91ae, 91af: names from miniPtp (ptp.yml) */
+#define PTP_OC_CANON_EOS_CatchSubject		0x9162 /* no args? */
+#define PTP_OC_CANON_EOS_RequestAutoDetectOfFlicker	0x9163 /* no args? */
 #define PTP_OC_CANON_EOS_SetManipulationToggleImageSide	0x9166
 #define PTP_OC_CANON_EOS_GetLensSerialNumHistory	0x9167
 #define PTP_OC_CANON_EOS_SetImageRecoveryDataEx	0x916B
@@ -544,6 +567,8 @@ typedef struct _PTPIPHeader PTPIPHeader;
 #define PTP_OC_CANON_EOS_GetObjectURL		0x91AB
 #define PTP_OC_CANON_EOS_SetCAssistMode		0x91AC
 #define PTP_OC_CANON_EOS_GetCAssistPresetThumb	0x91AD
+#define PTP_OC_CANON_EOS_GetCCAPIMode		0x91AE
+#define PTP_OC_CANON_EOS_SetCCAPIMode		0x91AF /* 1 arg: mode? */
 #define PTP_OC_CANON_EOS_SendWifiSetting	0x91B1
 #define PTP_OC_CANON_EOS_SendWifiDetailSetting	0x91B2
 #define PTP_OC_CANON_EOS_SetFELock		0x91B9
