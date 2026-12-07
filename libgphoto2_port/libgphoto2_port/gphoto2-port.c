@@ -538,7 +538,8 @@ gp_port_check_int_fast (GPPort *port, char *data, int size)
 int
 gp_port_set_timeout (GPPort *port, int timeout)
 {
-	C_PARAMS (port);
+	/* The port libraries would take it for either no time or forever. */
+	C_PARAMS (port && timeout >= 0);
 
 	GP_LOG_D ("Setting port timeout to %i milliseconds.", timeout);
 	port->timeout = timeout;
