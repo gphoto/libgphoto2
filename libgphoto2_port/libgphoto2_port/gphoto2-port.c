@@ -872,10 +872,12 @@ gp_port_usb_msg_write (GPPort *port, int request, int value, int index,
 {
 	int retval;
 
+	/* No data stage needs no buffer, but a negative size is no size. */
+	C_PARAMS (port && size >= 0 && (bytes || !size));
+
 	GP_LOG_DATA (bytes, size, "Writing message (request=0x%x value=0x%x index=0x%x size=%i=0x%x):",
 		     request, value, index, size, size);
 
-	C_PARAMS (port);
 	CHECK_INIT (port);
 
 	CHECK_SUPP (port, "msg_write", port->pc->ops->msg_write);
@@ -905,10 +907,12 @@ gp_port_usb_msg_read (GPPort *port, int request, int value, int index,
 {
 	int retval;
 
+	/* No data stage needs no buffer, but a negative size is no size. */
+	C_PARAMS (port && size >= 0 && (bytes || !size));
+
 	gp_log (GP_LOG_DATA, __func__, "Reading message (request=0x%x value=0x%x index=0x%x size=%i=0x%x)...",
 		request, value, index, size, size);
 
-	C_PARAMS (port);
 	CHECK_INIT (port);
 
 	CHECK_SUPP (port, "msg_read", port->pc->ops->msg_read);
@@ -945,10 +949,12 @@ gp_port_usb_msg_interface_write (GPPort *port, int request,
 {
 	int retval;
 
+	/* No data stage needs no buffer, but a negative size is no size. */
+	C_PARAMS (port && size >= 0 && (bytes || !size));
+
 	GP_LOG_DATA (bytes, size, "Writing message (request=0x%x value=0x%x index=0x%x size=%i=0x%x)...",
 		     request, value, index, size, size);
 
-	C_PARAMS (port);
 	CHECK_INIT (port);
 
 	CHECK_SUPP (port, "msg_build", port->pc->ops->msg_interface_write);
@@ -980,10 +986,12 @@ gp_port_usb_msg_interface_read (GPPort *port, int request, int value, int index,
 {
 	int retval;
 
+	/* No data stage needs no buffer, but a negative size is no size. */
+	C_PARAMS (port && size >= 0 && (bytes || !size));
+
 	gp_log (GP_LOG_DATA, __func__, "Reading message (request=0x%x value=0x%x index=0x%x size=%i=0x%x)...",
 		request, value, index, size, size);
 
-	C_PARAMS (port);
 	CHECK_INIT (port);
 
 	CHECK_SUPP (port, "msg_read", port->pc->ops->msg_interface_read);
@@ -1023,10 +1031,12 @@ gp_port_usb_msg_class_write (GPPort *port, int request,
 {
 	int retval;
 
+	/* No data stage needs no buffer, but a negative size is no size. */
+	C_PARAMS (port && size >= 0 && (bytes || !size));
+
 	GP_LOG_DATA (bytes, size, "Writing message (request=0x%x value=0x%x index=0x%x size=%i=0x%x):",
 		     request, value, index, size, size);
 
-	C_PARAMS (port);
 	CHECK_INIT (port);
 
 	CHECK_SUPP (port, "msg_build", port->pc->ops->msg_class_write);
@@ -1058,10 +1068,12 @@ gp_port_usb_msg_class_read (GPPort *port, int request, int value, int index,
 {
 	int retval;
 
+	/* No data stage needs no buffer, but a negative size is no size. */
+	C_PARAMS (port && size >= 0 && (bytes || !size));
+
 	gp_log (GP_LOG_DATA, __func__, "Reading message (request=0x%x value=0x%x index=0x%x size=%i=0x%x)...",
 		request, value, index, size, size);
 
-	C_PARAMS (port);
 	CHECK_INIT (port);
 
 	CHECK_SUPP (port, "msg_read", port->pc->ops->msg_class_read);
