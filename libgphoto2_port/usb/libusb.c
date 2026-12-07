@@ -225,6 +225,21 @@ gp_port_usb_exit (GPPort *port)
 
 static int gp_port_usb_find_path_lib(GPPort *);
 
+/*
+ * Translates the negative errno libusb 0.1 returns for a failed transfer,
+ * telling the errors the callers handle apart, as libusb1 does.
+ */
+static int
+gp_port_usb_translate_error (int ret, int default_error)
+{
+	switch (-ret) {
+	case ETIMEDOUT:	return GP_ERROR_TIMEOUT;
+	case ENODEV:	return GP_ERROR_IO_USB_FIND;
+	case ENOMEM:	return GP_ERROR_NO_MEMORY;
+	default:	return default_error;
+	}
+}
+
 /* Attaches the kernel driver detached by gp_port_usb_open again. */
 static void
 gp_port_usb_reattach_kernel_driver (GPPort *port)
@@ -418,7 +433,7 @@ gp_port_usb_write (GPPort *port, const char *bytes, int size)
 	ret = usb_bulk_write (port->pl->dh, port->settings.usb.outep,
 			   (char *) bytes, size, port->timeout);
 	if (ret < 0)
-		return (GP_ERROR_IO_WRITE);
+		return gp_port_usb_translate_error (ret, GP_ERROR_IO_WRITE);
 
 	return (ret);
 }
@@ -433,7 +448,7 @@ gp_port_usb_read(GPPort *port, char *bytes, int size)
 	ret = usb_bulk_read(port->pl->dh, port->settings.usb.inep,
 			     bytes, size, port->timeout);
 	if (ret < 0)
-		return GP_ERROR_IO_READ;
+		return gp_port_usb_translate_error (ret, GP_ERROR_IO_READ);
 
 	return ret;
 }
@@ -465,9 +480,10 @@ gp_port_usb_check_int (GPPort *port, char *bytes, int size, int timeout)
 	ret = usb_interrupt_read(port->pl->dh, port->settings.usb.intep,
 			     bytes, size, timeout);
 	if (ret < 0) {
-		if ((errno == EAGAIN) || (errno == ETIMEDOUT))
+		/* the error is returned, errno only set by some implementations */
+		if ((ret == -EAGAIN) || (errno == EAGAIN) || (errno == ETIMEDOUT))
 			return GP_ERROR_TIMEOUT;
-		return GP_ERROR_IO_READ;
+		return gp_port_usb_translate_error (ret, GP_ERROR_IO_READ);
 	}
 	return ret;
 }
