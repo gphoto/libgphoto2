@@ -3739,6 +3739,11 @@ camera_capture_preview (Camera *camera, CameraFile *file, GPContext *context)
 				val.u32 = 2;
 				C_PTP_MSG (ptp_canon_eos_setdevicepropvalue (params, PTP_DPC_CANON_EOS_EVFOutputDevice, &val, PTP_DTC_UINT32),
 					   "setval of evf outputmode to 2 failed (curval is %d)!", dpd.CurrentValue.u32);
+				/* camera_unprepare_canon_eos_capture restores it */
+				if (!params->eos_evfoutput_changed) {
+					params->eos_evfoutput_before = dpd.CurrentValue.u32;
+					params->eos_evfoutput_changed = 1;
+				}
 			}
 			ptp_free_devicepropdesc (&dpd);
 
