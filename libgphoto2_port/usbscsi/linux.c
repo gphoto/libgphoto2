@@ -249,6 +249,13 @@ gp_port_usbscsi_open (GPPort *port)
 	const int max_tries = 5;
 	const char *path = port->settings.usbscsi.path;
 
+	/*
+	 * Opening it again would leak the descriptor, and fail to lock the
+	 * device, as the one open holds the lock already.
+	 */
+	if (port->pl->fd != -1)
+		return GP_OK;
+
 	port->pl->fd = open (path, O_RDWR);
 	if (port->pl->fd == -1) {
 		gp_port_set_error (port, _("Failed to open '%s' (%m)."), path);
