@@ -512,7 +512,14 @@ gp_libusb1_open (GPPort *port)
 	C_PARAMS (port);
 
 	if (!port->pl->d) {
-		gp_libusb1_find_path_lib(port);
+		/* e.g. the device was unplugged since the port was listed */
+		ret = gp_libusb1_find_path_lib(port);
+		if (ret == GP_ERROR_IO_USB_FIND)
+			gp_port_set_error (port, _("Could not find the USB device at '%s'. "
+						   "Make sure it is still connected."),
+					   port->settings.usb.port);
+		if (ret < GP_OK)
+			return ret;
 		C_PARAMS (port->pl->d);
 	}
 
