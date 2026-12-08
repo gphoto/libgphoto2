@@ -2363,6 +2363,7 @@ typedef struct _PTPCanonEOSDeviceInfo {
 #define PTP_DPC_CANON_EOS_ShutterType		0xD21A
 #define PTP_DPC_CANON_EOS_WFTBatteryPower	0xD21B
 #define PTP_DPC_CANON_EOS_BatteryInfoEx		0xD21C
+#define PTP_DPC_CANON_EOS_SubjectToDetect	0xD229
 
 /* Nikon extension device property codes */
 #define PTP_DPC_NIKON_ShootingBank			0xD010

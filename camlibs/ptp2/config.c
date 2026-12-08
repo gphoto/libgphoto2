@@ -8692,6 +8692,22 @@ static struct deviceproptableu32 canon_eos_shuttertype[] = {
 };
 GENERIC32TABLE(Canon_EOS_ShutterType,canon_eos_shuttertype)
 
+static struct deviceproptableu32 canon_eos_eyedetection[] = {
+	{ N_("Disable"),	0x0, 0 },
+	{ N_("Enable"),		0x1, 0 },
+};
+GENERIC32TABLE(Canon_EOS_EyeDetection,canon_eos_eyedetection)
+
+/* "Subject to detect", values as seen on the EOS R50 */
+static struct deviceproptableu32 canon_eos_subjectdetection[] = {
+	{ N_("None"),		0x0, 0 },
+	{ N_("People"),		0x1, 0 },
+	{ N_("Animals"),	0x2, 0 },
+	{ N_("Vehicles"),	0x3, 0 },
+	{ N_("Auto"),		0x4, 0 },
+};
+GENERIC32TABLE(Canon_EOS_SubjectDetection,canon_eos_subjectdetection)
+
 static struct deviceproptableu16 olympus_whitebalanceadjust[] = {
 	{"-7",	65529, 0},
 	{"-6",	65530, 0},
@@ -13461,6 +13477,8 @@ static struct submenu capture_settings_menu[] = {
 	{ N_("Movie Servo AF"),                 "movieservoaf",             PTP_DPC_CANON_EOS_MovieServoAF,         PTP_VENDOR_CANON,   PTP_DTC_UINT32, _get_Canon_EOS_MovieServoAF,        _put_Canon_EOS_MovieServoAF },
 	{ N_("Silent Shutter"),                 "silentshutter",            PTP_DPC_CANON_EOS_SilentShutterSetting, PTP_VENDOR_CANON,   PTP_DTC_UINT32, _get_Canon_EOS_SilentShutter,       _put_Canon_EOS_SilentShutter },
 	{ N_("Shutter Type"),                   "shuttertype",              PTP_DPC_CANON_EOS_ShutterType,          PTP_VENDOR_CANON,   PTP_DTC_UINT32, _get_Canon_EOS_ShutterType,         _put_Canon_EOS_ShutterType },
+	{ N_("Eye Detection"),                  "eyedetection",             PTP_DPC_CANON_EOS_LV_AF_EyeDetect,      PTP_VENDOR_CANON,   PTP_DTC_UINT32, _get_Canon_EOS_EyeDetection,        _put_Canon_EOS_EyeDetection },
+	{ N_("Subject Detection"),              "subjectdetection",         PTP_DPC_CANON_EOS_SubjectToDetect,      PTP_VENDOR_CANON,   PTP_DTC_UINT32, _get_Canon_EOS_SubjectDetection,    _put_Canon_EOS_SubjectDetection },
 	{ N_("Image Stabilization"),            "imagestabilization",       PTP_DPC_SONY_ImageStabilization,        PTP_VENDOR_SONY,    PTP_DTC_UINT8,  _get_Sony_ImageStabilization,       _put_Sony_ImageStabilization },
 	{ N_("Shutter Type"),                   "shuttertype",              PTP_DPC_SONY_ShutterType,               PTP_VENDOR_SONY,    PTP_DTC_UINT8,  _get_Sony_ShutterType,              _put_Sony_ShutterType },
 	{ N_("Focal Distance Meters"),          "focaldistancemeters",      PTP_DPC_SONY_FocalDistanceInMeter,      PTP_VENDOR_SONY,    PTP_DTC_UINT32, _get_Sony_FocalDistanceMeters,      _put_None },
