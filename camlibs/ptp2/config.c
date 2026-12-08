@@ -581,7 +581,21 @@ camera_unprepare_canon_eos_capture(Camera *camera, GPContext *context) {
 
 		ct_val.u32 = 0x0000;
 		C_PTP (ptp_canon_eos_setdevicepropvalue (params, PTP_DPC_CANON_EOS_EVFOutputDevice, &ct_val, PTP_DTC_UINT32));
+	} else if (params->eos_evfoutput_changed) {
+		PTPDevicePropDesc	dpd;
+		PTPPropValue		ct_val;
+
+		/* CapturePreview switched the output to PC and the camera keeps
+		 * it after the session. Undo that unless it was changed since. */
+		if (ptp_canon_eos_getdevicepropdesc (params, PTP_DPC_CANON_EOS_EVFOutputDevice, &dpd) == PTP_RC_OK) {
+			if (dpd.CurrentValue.u32 == 2) {
+				ct_val.u32 = params->eos_evfoutput_before;
+				LOG_ON_PTP_E (ptp_canon_eos_setdevicepropvalue (params, PTP_DPC_CANON_EOS_EVFOutputDevice, &ct_val, PTP_DTC_UINT32));
+			}
+			ptp_free_devicepropdesc (&dpd);
+		}
 	}
+	params->eos_evfoutput_changed = 0;
 
 	/* then emits 911b and 911c ... not done yet ... */
 	CR (camera_canon_eos_update_capture_target(camera, context, 1));

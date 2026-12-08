@@ -4390,6 +4390,8 @@ struct _PTPParams {
 	int			eos_camerastatus;
 	int			eos_uilocked;
 	int			canon_modedial_disabled;	/* we sent SetModeDialDisable(1) */
+	int			eos_evfoutput_changed;		/* CapturePreview set EVFOutputDevice to PC */
+	uint32_t		eos_evfoutput_before;		/* ... and this was the value before */
 
 	/*
 	 * Last type-17 LV histogram from CapturePreview (0x9153).
