@@ -2311,6 +2311,8 @@ ptp_unpack_EOS_events (PTPParams *params, const unsigned char* data, unsigned in
 			case PTP_DPC_CANON_EOS_MovieServoAF:
 			case PTP_DPC_CANON_EOS_SilentShutterSetting:
 			case PTP_DPC_CANON_EOS_ShutterType:
+			case PTP_DPC_CANON_EOS_LV_AF_EyeDetect:
+			case PTP_DPC_CANON_EOS_SubjectToDetect:
 			case PTP_DPC_CANON_EOS_MultiAspect:
 			case PTP_DPC_CANON_EOS_EVFOutputDevice:
 			case PTP_DPC_CANON_EOS_FocusMode:
