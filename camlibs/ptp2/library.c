@@ -3673,6 +3673,7 @@ camera_capture_stream_preview (Camera *camera, CameraFile *file, GPContext *cont
 /* GetViewFinderData record types besides the JPEG and the histogram.
  * Layouts as seen on the EOS R50. */
 #define PTP_CANON_EOS_LV_SEG_ZOOMPOSITION	5
+#define PTP_CANON_EOS_LV_SEG_AFFRAME		8
 
 /* Cache the values the config getters return from such a record. */
 static void
@@ -3683,6 +3684,17 @@ canon_eos_cache_lv_record (PTPParams *params, unsigned char *xdata, uint32_t len
 		if (len >= 16) {
 			params->eos_zoompos_x = dtoh32a(xdata+8);
 			params->eos_zoompos_y = dtoh32a(xdata+12);
+		}
+		break;
+	case PTP_CANON_EOS_LV_SEG_AFFRAME:
+		/* uint32 count, then per frame two uint32 (meaning unknown)
+		 * and x,y (top left),width,height (uint32 each). Only the
+		 * first frame is kept. */
+		if (len >= 36 && dtoh32a(xdata+8) >= 1) {
+			params->eos_afframe_x = dtoh32a(xdata+20);
+			params->eos_afframe_y = dtoh32a(xdata+24);
+			params->eos_afframe_w = dtoh32a(xdata+28);
+			params->eos_afframe_h = dtoh32a(xdata+32);
 		}
 		break;
 	}
@@ -3796,11 +3808,15 @@ camera_capture_preview (Camera *camera, CameraFile *file, GPContext *context)
 				 *
 				 * 1 / 9 / 11: JPEG preview
 				 * 5: zoom position, cached by canon_eos_cache_lv_record
+				 * 8: AF frames, cached by canon_eos_cache_lv_record
 				 * 17 (0x11): planar YRGB histogram (4096 bytes), cached below
 				 */
 
 				xdata = data;
 				GP_LOG_D ("total size: len=%d", size);
+				/* Only a reply with a type-8 record has an AF frame. */
+				params->eos_afframe_x = params->eos_afframe_y = 0;
+				params->eos_afframe_w = params->eos_afframe_h = 0;
 				while ((xdata-data) < size) {
 					uint32_t	len  = dtoh32a(xdata);
 					uint32_t	type = dtoh32a(xdata+4);

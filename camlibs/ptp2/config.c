@@ -9939,6 +9939,23 @@ _ptp_bin_to_base64 (const unsigned char *in, unsigned int inlen)
 	return out;
 }
 
+/* First AF frame from the last CapturePreview, as x,y,width,height in sensor
+ * pixels. Only reported in the live view data; "0,0,0,0" if the last frame
+ * had none or no frame has been read. */
+static int
+_get_Canon_EOS_AFFrame(CONFIG_GET_ARGS) {
+	PTPParams	*params = &(camera->pl->params);
+	char		buf[64];
+
+	gp_widget_new (GP_WIDGET_TEXT, _(menu->label), widget);
+	gp_widget_set_name (*widget, menu->name);
+
+	sprintf (buf, "%u,%u,%u,%u", params->eos_afframe_x, params->eos_afframe_y,
+		 params->eos_afframe_w, params->eos_afframe_h);
+	gp_widget_set_value (*widget, buf);
+	return GP_OK;
+}
+
 /* Last type-17 histogram from CapturePreview, base64. Empty until cached. */
 static int
 _get_Canon_EOS_ViewFinderHistogram(CONFIG_GET_ARGS) {
@@ -12883,6 +12900,8 @@ static struct submenu camera_status_menu[] = {
 	{ N_("Focus Indication"),      "focusindication",   PTP_DPC_SONY_FocusFound,                PTP_VENDOR_SONY,    PTP_DTC_UINT8,  _get_Sony_FocusIndication,      _put_None },
 	/* Type-17 histogram last cached by CapturePreview. */
 	{ N_("Canon EOS Viewfinder Histogram"), "eosviewfinderhistogram", 0, PTP_VENDOR_CANON, PTP_OC_CANON_EOS_GetViewFinderData, _get_Canon_EOS_ViewFinderHistogram, _put_None },
+	/* First AF frame last cached by CapturePreview. */
+	{ N_("Canon EOS AF Frame"),     "eosafframe",       0,  PTP_VENDOR_CANON,   PTP_OC_CANON_EOS_GetViewFinderData, _get_Canon_EOS_AFFrame,         _put_None },
 	{ 0,0,0,0,0,0,0 },
 };
 
