@@ -275,6 +275,14 @@ gp_port_usb_open (GPPort *port)
 
 	GP_LOG_D ("gp_port_usb_open(%p)", port);
 	C_PARAMS (port);
+
+	/*
+	 * Opening it again would leak the handle open, keeping its interface
+	 * claimed, and fail to claim it on the new one.
+	 */
+	if (port->pl->dh)
+		return GP_OK;
+
 	if (!port->pl->d) {
 		/* e.g. the device was unplugged since the port was listed */
 		ret = gp_port_usb_find_path_lib(port);
