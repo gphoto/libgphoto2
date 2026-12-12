@@ -432,7 +432,8 @@ gp_port_info_list_lookup_path (GPPortInfoList *list, const char *path)
 				GP_LOG_E ("%s", buf);
 			else
 				GP_LOG_E ("regcomp failed");
-			return (GP_ERROR_UNKNOWN_PORT);
+			/* the patterns of the other port libraries may still match */
+			continue;
 		}
 #endif
 
@@ -452,12 +453,24 @@ gp_port_info_list_lookup_path (GPPortInfoList *list, const char *path)
 			continue;
 		}
 #endif
-		gp_port_info_new (&newinfo);
+		CR (gp_port_info_new (&newinfo));
 		gp_port_info_set_type (newinfo, list->info[i]->type);
 		newinfo->library_filename = strdup(list->info[i]->library_filename);
-		gp_port_info_set_name (newinfo, _("Generic Port"));
-		gp_port_info_set_path (newinfo, path);
-		CR (result = gp_port_info_list_append (list, newinfo));
+		if (!newinfo->library_filename ||
+		    gp_port_info_set_name (newinfo, _("Generic Port")) < GP_OK ||
+		    gp_port_info_set_path (newinfo, path) < GP_OK) {
+			result = GP_ERROR_NO_MEMORY;
+			goto fail;
+		}
+		result = gp_port_info_list_append (list, newinfo);
+		if (result < GP_OK)
+			goto fail;
+		return result;
+fail:
+		free (newinfo->library_filename);
+		free (newinfo->name);
+		free (newinfo->path);
+		free (newinfo);
 		return result;
 	}
 #endif /* HAVE_REGEX */
