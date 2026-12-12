@@ -1826,8 +1826,13 @@ static int vcam_close(vcamera* cam) {
 		cam->fuzzpending = 0;
 	}
 #endif
+	/* Opening it again starts with no data, rather than freed buffers. */
 	free (cam->inbulk);
+	cam->inbulk = NULL;
+	cam->nrinbulk = 0;
 	free (cam->outbulk);
+	cam->outbulk = NULL;
+	cam->nroutbulk = 0;
 	return GP_OK;
 }
 
