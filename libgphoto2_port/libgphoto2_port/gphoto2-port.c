@@ -155,6 +155,8 @@ gp_port_set_info (GPPort *port, GPPortInfo info)
 
 	/* Clean up */
 	if (port->pc->ops) {
+		/* Not to leak the device of an open port, as gp_port_free does */
+		gp_port_close (port);
 		gp_port_exit (port);
 		free (port->pc->ops);
 		port->pc->ops = NULL;
@@ -195,7 +197,20 @@ gp_port_set_info (GPPort *port, GPPortInfo info)
 		return (GP_ERROR_LIBRARY);
 	}
 	port->pc->ops = ops_func ();
-	gp_port_init (port);
+	ret = gp_port_init (port);
+	if (ret < GP_OK) {
+		/* Let it free what it allocated before failing. */
+		gp_port_exit (port);
+		/* Don't let the other functions use the uninitialized library. */
+		free (port->pc->ops);
+		port->pc->ops = NULL;
+		gpi_libltdl_lock();
+		lt_dlclose (port->pc->lh);
+		lt_dlexit ();
+		gpi_libltdl_unlock();
+		port->pc->lh = NULL;
+		return ret;
+	}
 
 	/* Initialize the settings to some default ones */
 	switch (info->type) {
