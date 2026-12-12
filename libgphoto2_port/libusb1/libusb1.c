@@ -503,6 +503,7 @@ gp_libusb1_exit (GPPort *port)
 
 static int gp_libusb1_find_path_lib(GPPort *port);
 static int gp_libusb1_queue_interrupt_urbs (GPPort *port);
+static int gp_libusb1_close (GPPort *port);
 static int
 gp_libusb1_open (GPPort *port)
 {
@@ -611,8 +612,14 @@ gp_libusb1_open (GPPort *port)
 	}
 
 	ret = gp_libusb1_queue_interrupt_urbs (port);
-	if (ret)
+	if (ret < GP_OK) {
+		/*
+		 * Don't leave the interface claimed, and the transfers queued
+		 * so far pending, on a port failing to open.
+		 */
+		gp_libusb1_close (port);
 		return ret;
+	}
 
 	return GP_OK;
 }
