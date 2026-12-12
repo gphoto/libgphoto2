@@ -46,6 +46,7 @@
 #endif
 #include <string.h>
 #include <signal.h>
+#include <time.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #ifdef HAVE_SYS_TIME_H
@@ -185,6 +186,7 @@ struct _GPPortPrivateLibrary {
 	int fd;       /* Device handle */
 	int baudrate; /* Current speed */
 	int parity;   /* Current parity */
+	int locked;   /* Whether we hold the lock of the device */
 
 	/* Internal cache for faster reading */
 	char cache[512];
@@ -193,6 +195,9 @@ struct _GPPortPrivateLibrary {
 };
 
 static int gp_port_serial_check_speed (GPPort *dev);
+static int gp_port_serial_wait (GPPort *dev, int for_writing);
+static int gp_port_serial_drain (GPPort *dev);
+static void gp_port_serial_give_up_output (GPPort *dev);
 
 GPPortType
 gp_port_library_type ()
@@ -344,6 +349,9 @@ gp_port_serial_init (GPPort *dev)
 
 	C_MEM (dev->pl = calloc (1, sizeof (GPPortPrivateLibrary)));
 
+	/* The port is not open yet. */
+	dev->pl->fd = -1;
+
 	/* There is no default speed or parity. */
 	dev->pl->baudrate = -1;
 	dev->pl->parity   = -1;
@@ -362,51 +370,75 @@ gp_port_serial_exit (GPPort *dev)
 	return GP_OK;
 }
 
+/* Gets the device path of the port, i.e. "/dev/whatever/port" */
+static int
+gp_port_serial_get_device (GPPort *dev, const char **device)
+{
+	GPPortInfo	info;
+	char		*path;
+
+	CHECK (gp_port_get_info (dev, &info));
+	CHECK (gp_port_info_get_path (info, &path));
+
+	/* Ports are named "serial:/dev/whatever/port" */
+	path = strchr (path, ':');
+	if (!path)
+		return GP_ERROR_UNKNOWN_PORT;
+
+	*device = path + 1;
+	return GP_OK;
+}
+
 static int
 gp_port_serial_open (GPPort *dev)
 {
 	int result, max_tries = 5, i;
-	char *port;
-	GPPortInfo	info;
+	const char *port;
 
-	result = gp_port_get_info (dev, &info);
-	if (result < GP_OK) return result;
-	result = gp_port_info_get_path (info, &port);
-	if (result < GP_OK) return result;
+	/* Opening it again would leak the descriptor, and keep its lock. */
+	if (dev->pl->fd != -1)
+		return GP_OK;
+
+	CHECK (gp_port_serial_get_device (dev, &port));
 	GP_LOG_D ("opening %s", port);
-
-	/* Ports are named "serial:/dev/whatever/port" */
-	port = strchr (port, ':');
-	if (!port)
-		return GP_ERROR_UNKNOWN_PORT;
-	port++;
 
 	result = gp_port_serial_lock (dev, port);
 	if (result != GP_OK) {
 		for (i = 0; i < max_tries; i++) {
+			GP_LOG_D ("Failed to get a lock, trying again...");
+			sleep (1);
 			result = gp_port_serial_lock (dev, port);
 			if (result == GP_OK)
 				break;
-			GP_LOG_D ("Failed to get a lock, trying again...");
-			sleep (1);
 		}
 		CHECK (result);
 	}
-	dev->pl->fd = -1;
+	dev->pl->locked = 1;
 
 #if defined(__FreeBSD__) || defined(__APPLE__) || defined(__DragonFly__) || defined(__MidnightBSD__)
 	dev->pl->fd = open (port, O_RDWR | O_NOCTTY | O_NONBLOCK);
 #else
-	if (dev->pl->fd == -1)
-		dev->pl->fd = open (port, O_RDWR | O_NOCTTY | O_SYNC | O_NONBLOCK);
+	dev->pl->fd = open (port, O_RDWR | O_NOCTTY | O_SYNC | O_NONBLOCK);
 #endif
 	if (dev->pl->fd == -1) {
 		int saved_errno = errno;
 		gp_port_set_error (dev, _("Failed to open '%s' (%s)."),
 				   port, strerror(saved_errno));
-		dev->pl->fd = 0;
+		gp_port_serial_unlock (NULL, port);
+		dev->pl->locked = 0;
 		return GP_ERROR_IO;
 	}
+
+	/*
+	 * The new descriptor is in its default mode (and non-blocking), so
+	 * make gp_port_serial_check_speed set it up even if the speed and
+	 * parity are the same as when the port was opened before.
+	 */
+	dev->pl->baudrate = -1;
+	dev->pl->parity   = -1;
+
+	/* Whatever was read ahead came from the previous descriptor. */
+	dev->pl->cachep = dev->pl->cachee = dev->pl->cache;
 
 	return GP_OK;
 }
@@ -414,53 +446,65 @@ gp_port_serial_open (GPPort *dev)
 static int
 gp_port_serial_close (GPPort *dev)
 {
-	const char *path;
+	const char *path = "";
+	int ret, result = GP_OK;
 
 	if (!dev)
 		return (GP_OK);
 
-	if (dev->pl->fd) {
+	ret = gp_port_serial_get_device (dev, &path);
+
+	if (dev->pl->fd != -1) {
 		if (close (dev->pl->fd) == -1) {
 			int saved_errno = errno;
 			gp_port_set_error (dev, _("Could not close "
 						  "'%s' (%s)."),
-					   dev->settings.serial.port,
-					   strerror(saved_errno));
-			return GP_ERROR_IO;
+					   path, strerror(saved_errno));
+			result = GP_ERROR_IO;
 		}
-		dev->pl->fd = 0;
+		/*
+		 * The descriptor is released even when close fails (and
+		 * closing it again could close another one reusing it).
+		 */
+		dev->pl->fd = -1;
 	}
 
-	/* Unlock the port */
-	path = strchr (dev->settings.serial.port, ':');
-	C_PARAMS (path);
-	path++;
-	CHECK (gp_port_serial_unlock (dev, path));
-
-#if defined(__sgi)
 	/*
-	 * On IRIX, we need to set the baudrate each time after opening
-	 * the port.
+	 * Unlock the port, but only if we locked it: the locking libraries
+	 * would remove the lock of another process too.
 	 */
-	dev->pl->baudrate = 0;
-#endif
+	if (dev->pl->locked) {
+		CHECK (ret);
+		CHECK (gp_port_serial_unlock (dev, path));
+		dev->pl->locked = 0;
+	}
 
-	return GP_OK;
+	return result;
 }
 
 static int
 gp_port_serial_write (GPPort *dev, const char *bytes, int size)
 {
-	int len, ret;
+	int len, ret, flags;
 
 	C_PARAMS (dev);
 
 	/* The device needs to be opened for that operation */
-	if (!dev->pl->fd)
+	if (dev->pl->fd == -1)
 		CHECK (gp_port_serial_open (dev));
 
 	/* Make sure we are operating at the specified speed */
 	CHECK (gp_port_serial_check_speed (dev));
+
+	/*
+	 * Don't let write block once the output buffer is full, which it would
+	 * for as long as the device does not take the data (e.g. holding off
+	 * with flow control): wait for room with the timeout instead.
+	 */
+	flags = fcntl (dev->pl->fd, F_GETFL);
+	if (flags != -1 && !(flags & O_NONBLOCK) &&
+	    fcntl (dev->pl->fd, F_SETFL, flags | O_NONBLOCK) < 0)
+		flags = -1;
 
 	len = 0;
 	while (len < size) {
@@ -469,11 +513,20 @@ gp_port_serial_write (GPPort *dev, const char *bytes, int size)
 		 * Make sure we write all data while handling
 		 * the harmless errors
 		 */
-		ret = write (dev->pl->fd, bytes, size - len);
+		ret = write (dev->pl->fd, bytes + len, size - len);
 		if (ret == -1) {
 			int saved_errno = errno;
 			switch (saved_errno) {
 			case EAGAIN:
+#if defined(EWOULDBLOCK) && EWOULDBLOCK != EAGAIN
+			case EWOULDBLOCK:
+#endif
+				/* The output buffer is full, wait for room. */
+				ret = gp_port_serial_wait (dev, 1);
+				if (ret < GP_OK)
+					goto out;
+				ret = 0;
+				break;
 			case EINTR:
 				ret = 0;
 				break;
@@ -481,65 +534,260 @@ gp_port_serial_write (GPPort *dev, const char *bytes, int size)
 				gp_port_set_error (dev, _("Could not write "
 							  "to port (%s)"),
 						   strerror(saved_errno));
-				return GP_ERROR_IO_WRITE;
+				ret = GP_ERROR_IO_WRITE;
+				goto out;
 			}
 		}
 		len += ret;
 	}
+	ret = GP_OK;
+
+out:
+	/* Back to blocking, as reading expects it. */
+	if (flags != -1 && !(flags & O_NONBLOCK))
+		fcntl (dev->pl->fd, F_SETFL, flags);
+	if (ret == GP_ERROR_TIMEOUT)
+		gp_port_serial_give_up_output (dev);
+	CHECK (ret);
 
 	/* wait till all bytes are really sent */
+	CHECK (gp_port_serial_drain (dev));
+	return len;
+}
+
+
+/* The current time in milliseconds, from a clock not set by anyone if possible */
+static long long
+gp_port_serial_now_ms (void)
+{
+	struct timeval now;
+
+#ifdef CLOCK_MONOTONIC
+	struct timespec ts;
+
+	if (!clock_gettime (CLOCK_MONOTONIC, &ts))
+		return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+#endif
+	gettimeofday (&now, NULL);
+	return (long long)now.tv_sec * 1000 + now.tv_usec / 1000;
+}
+
+/*
+ * The time the given number of bytes of output takes to be sent at the speed
+ * of the port, as they may well take longer than the timeout of the port at
+ * low speeds, which counts from when the output stopped going out: USB serial
+ * adapters for instance take the bytes in chunks, each one going out whole.
+ */
+static long long
+gp_port_serial_output_ms (GPPort *dev, int bytes)
+{
+	/* 10 bits per byte, with start and stop bits; assume 9600 if unset */
+	int speed = dev->settings.serial.speed > 0 ? dev->settings.serial.speed : 9600;
+
+	return bytes > 0 ? (long long)bytes * 10 * 1000 / speed + 1 : 0;
+}
+
+/* How many bytes of output there are not sent yet, -1 if unknown */
+static int
+gp_port_serial_output_pending (GPPort *dev)
+{
+#ifdef TIOCOUTQ
+	int pending;
+
+	if (ioctl (dev->pl->fd, TIOCOUTQ, &pending) == 0)
+		return pending;
+#endif
+	return -1;
+}
+
+/*
+ * Waits for the port to become readable (or writable) for up to the timeout
+ * of the port. Being interrupted by a signal waits on for the rest of it.
+ */
+static int
+gp_port_serial_wait (GPPort *dev, int for_writing)
+{
+	struct timeval timeout;
+	long long start, now, remaining, limit = dev->timeout;
+	fd_set fds;
+	int ret;
+
+	/* select can't watch descriptors beyond its fixed size set */
+	if (dev->pl->fd >= FD_SETSIZE) {
+		gp_port_set_error (dev, _("Could not wait for the port (descriptor %d is too large)"), dev->pl->fd);
+		return for_writing ? GP_ERROR_IO_WRITE : GP_ERROR_IO_READ;
+	}
+
+	/* There is room for more output once some of that is sent */
+	if (for_writing)
+		limit += gp_port_serial_output_ms (dev, gp_port_serial_output_pending (dev));
+
+	start = gp_port_serial_now_ms ();
+	do {
+		now = gp_port_serial_now_ms ();
+		/* the wall clock was set back meanwhile, count from now on */
+		if (now < start)
+			start = now;
+		remaining = limit - (now - start);
+		if (remaining < 0)
+			remaining = 0;
+		timeout.tv_sec  = remaining / 1000;
+		timeout.tv_usec = (remaining % 1000) * 1000;
+
+		/* select changes the set, and leaves it undefined on errors */
+		FD_ZERO (&fds);
+		FD_SET (dev->pl->fd, &fds);
+		ret = select (dev->pl->fd + 1, for_writing ? NULL : &fds,
+			      for_writing ? &fds : NULL, NULL, &timeout);
+	} while (ret < 0 && errno == EINTR);
+
+	if (ret < 0) {
+		int saved_errno = errno;
+
+		if (for_writing) {
+			gp_port_set_error (dev, _("Could not write "
+						  "to port (%s)"),
+					   strerror(saved_errno));
+			return GP_ERROR_IO_WRITE;
+		}
+		gp_port_set_error (dev, _("Could not read "
+					  "from port (%s)"),
+				   strerror(saved_errno));
+		return GP_ERROR_IO_READ;
+	}
+	if (!ret || !FD_ISSET (dev->pl->fd, &fds))
+		return GP_ERROR_TIMEOUT;
+	return GP_OK;
+}
+
+/*
+ * Drops the output not sent yet, so that it does not go out after the write
+ * reported failing, e.g. when the caller sends it again.
+ */
+static void
+gp_port_serial_give_up_output (GPPort *dev)
+{
+#ifdef HAVE_TERMIOS_H
+	tcflush (dev->pl->fd, TCOFLUSH);
+#endif
+}
+
+/*
+ * Waits until the output written is sent, but for no longer than the timeout
+ * of the port without any of it being sent (e.g. when the device holds it
+ * off with flow control), rather than for ever as tcdrain would.
+ */
+static int
+gp_port_serial_drain (GPPort *dev)
+{
+#if defined(HAVE_TERMIOS_H) && defined(TIOCOUTQ)
+	long long start, now, nap;
+	int pending, last = -1;
+
+	start = gp_port_serial_now_ms ();
+	for (;;) {
+		struct timespec ts;
+
+		pending = gp_port_serial_output_pending (dev);
+		/* Unknown how much there is left, let tcdrain wait for it */
+		if (pending < 0)
+			break;
+#ifdef TIOCSERGETLSR
+		if (!pending) {
+			unsigned int lsr;
+
+			/* Unknown whether the transmitter is done, see above */
+			if (ioctl (dev->pl->fd, TIOCSERGETLSR, &lsr) < 0)
+				break;
+			if (lsr & TIOCSER_TEMT)
+				return GP_OK;
+			pending = 1;	/* still in the transmitter */
+		}
+#endif
+		/* All that is left is in the hardware, tcdrain waits for it */
+		if (!pending)
+			break;
+
+		now = gp_port_serial_now_ms ();
+		/* the wall clock was set back meanwhile, or some was sent */
+		if (now < start || pending < last)
+			start = now;
+		last = pending;
+		if (now - start >= dev->timeout + gp_port_serial_output_ms (dev, pending)) {
+			gp_port_set_error (dev, _("Timeout sending the data to the port, "
+						  "%d bytes left"), pending);
+			gp_port_serial_give_up_output (dev);
+			return GP_ERROR_TIMEOUT;
+		}
+
+		/* about until it is sent, checking every 10ms at least */
+		nap = gp_port_serial_output_ms (dev, pending);
+		if (nap > 10)
+			nap = 10;
+		ts.tv_sec  = 0;
+		ts.tv_nsec = nap * 1000 * 1000;
+		nanosleep (&ts, NULL);
+	}
+#endif
+
 #ifdef HAVE_TERMIOS_H
 	tcdrain (dev->pl->fd);
 #else
 	ioctl (dev->pl->fd, TCDRAIN, 0);
 #endif
-	return len;
+	return GP_OK;
 }
 
+/* Reads from the port, trying again when interrupted by a signal. */
+static ssize_t
+gp_port_serial_read_fd (GPPort *dev, void *buf, size_t size)
+{
+	ssize_t ret;
+
+	do {
+		ret = read (dev->pl->fd, buf, size);
+	} while (ret < 0 && errno == EINTR);
+	return ret;
+}
 
 static int
 gp_port_serial_read (GPPort *dev, char *bytes, int size)
 {
-	struct timeval timeout;
-	fd_set readfs;          /* file descriptor set */
 	int readen = 0, now;
 
 	C_PARAMS (dev);
 
 	/* The device needs to be opened for that operation */
-	if (!dev->pl->fd)
+	if (dev->pl->fd == -1)
 		CHECK (gp_port_serial_open (dev));
 
 	/* Make sure we are operating at the specified speed */
 	CHECK (gp_port_serial_check_speed (dev));
 
-	FD_ZERO (&readfs);
-	FD_SET (dev->pl->fd, &readfs);
-
 	while (size > 0) {
 
-		/* Set timeout value within input loop */
-		timeout.tv_usec = (dev->timeout % 1000) * 1000;
-		timeout.tv_sec = (dev->timeout / 1000);
-
 		/* Any data available? */
-		if (dev->pl->cachep == dev->pl->cachee && !select (dev->pl->fd + 1, &readfs, NULL, NULL, &timeout))
-			return GP_ERROR_TIMEOUT;
-		if (!FD_ISSET (dev->pl->fd, &readfs))
-			return (GP_ERROR_TIMEOUT);
+		if (dev->pl->cachep == dev->pl->cachee)
+			CHECK (gp_port_serial_wait (dev, 0));
 
-		if (dev->settings.serial.parity != GP_PORT_SERIAL_PARITY_OFF) {
+		if (dev->settings.serial.parity != GP_PORT_SERIAL_PARITY_OFF &&
+		    dev->pl->cachep == dev->pl->cachee) {
+			/*
+			 * Read byte by byte to tell the parity errors, but only
+			 * once the bytes read ahead before turning parity on are
+			 * used up.
+			 */
 			unsigned char ffchar[1];
 			unsigned char nullchar[1];
 
 			ffchar[0] = 0xff;
 			nullchar[0] = 0;
-			now = read (dev->pl->fd, bytes, 1);
-			if (now < 0)
+			now = gp_port_serial_read_fd (dev, bytes, 1);
+			if (now <= 0)
 				return GP_ERROR_IO_READ;
 			if (!memcmp(bytes, ffchar, 1)) {
-				now = read (dev->pl->fd, bytes, 1);
-				if (now < 0)
+				now = gp_port_serial_read_fd (dev, bytes, 1);
+				if (now <= 0)
 					return GP_ERROR_IO_READ;
 
 				/* Parity errors are signaled by the serial layer
@@ -566,14 +814,14 @@ gp_port_serial_read (GPPort *dev, char *bytes, int size)
 		} else if (dev->pl->cachep == dev->pl->cachee && size >= sizeof(dev->pl->cache)) {
 			/* We're trying to read a chunk larger than the cache and the cache is empty.
 			 * In this case, skip the cache entirely and read as much as we can directly into the destination. */
-			now = read (dev->pl->fd, bytes, size);
-			if (now < 0)
+			now = gp_port_serial_read_fd (dev, bytes, size);
+			if (now <= 0)
 				return GP_ERROR_IO_READ;
 		} else {
 			if (dev->pl->cachep == dev->pl->cachee) {
 				/* We're reading only a few bytes and the cache is empty; fill it up. */
-				now = read (dev->pl->fd, dev->pl->cache, sizeof(dev->pl->cache));
-				if (now < 0)
+				now = gp_port_serial_read_fd (dev, dev->pl->cache, sizeof(dev->pl->cache));
+				if (now <= 0)
 					return GP_ERROR_IO_READ;
 				/* Reset cache pointers */
 				dev->pl->cachep = dev->pl->cache;
@@ -586,7 +834,7 @@ gp_port_serial_read (GPPort *dev, char *bytes, int size)
 		}
 		bytes += now;
 		readen += now;
-		size -= readen;
+		size -= now;
 	}
 
 	return readen;
@@ -692,18 +940,24 @@ static int
 gp_port_serial_flush (GPPort *dev, int direction)
 {
 	/* The device needs to be opened for that operation */
-	if (!dev->pl->fd)
+	if (dev->pl->fd == -1)
 		CHECK (gp_port_serial_open (dev));
 
 	/* Make sure we are operating at the specified speed */
 	CHECK (gp_port_serial_check_speed (dev));
 
+	/* Flushing the input drops what was read ahead too. */
+	if (!direction)
+		dev->pl->cachep = dev->pl->cachee = dev->pl->cache;
+
 #ifdef HAVE_TERMIOS_H
 	if (tcflush (dev->pl->fd, direction ? TCOFLUSH : TCIFLUSH) < 0) {
 		int saved_errno = errno;
+		const char *path = "";
+
+		gp_port_serial_get_device (dev, &path);
 		gp_port_set_error (dev, _("Could not flush '%s' (%s)."),
-				   dev->settings.serial.port,
-				   strerror(saved_errno));
+				   path, strerror(saved_errno));
 		return (GP_ERROR_IO);
 	}
 #else
@@ -783,7 +1037,7 @@ gp_port_serial_check_speed (GPPort *dev)
 	 * We need an open device in order to set the speed. If there is no
 	 * open device, postpone setting of speed.
 	 */
-	if (!dev->pl->fd)
+	if (dev->pl->fd == -1)
 		return (GP_OK);
 
 	/* If baudrate and parity are up to date, do nothing */
@@ -895,7 +1149,7 @@ static int
 gp_port_serial_send_break (GPPort *dev, int duration)
 {
 	/* The device needs to be opened for that operation */
-	if (!dev->pl->fd)
+	if (dev->pl->fd == -1)
 		CHECK (gp_port_serial_open (dev));
 
 	/* Make sure we are operating at the specified speed */
@@ -904,7 +1158,7 @@ gp_port_serial_send_break (GPPort *dev, int duration)
 	/* Duration is in milliseconds */
 #ifdef HAVE_TERMIOS_H
 	tcsendbreak (dev->pl->fd, duration / 310);
-	tcdrain (dev->pl->fd);
+	CHECK (gp_port_serial_drain (dev));
 #else
 # ifdef __GCC__
 #  warning SEND BREAK NOT IMPLEMENTED FOR NON TERMIOS SYSTEMS!
