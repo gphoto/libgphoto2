@@ -370,7 +370,11 @@ gp_port_usb_close (GPPort *port)
 {
 	int ret = GP_OK;
 
-	C_PARAMS (port && port->pl->dh);
+	C_PARAMS (port);
+
+	/* e.g. gp_port_free after gp_camera_exit, as the other libraries do */
+	if (!port->pl->dh)
+		return GP_OK;
 
 	if (usb_release_interface (port->pl->dh,
 				   port->settings.usb.interface) < 0) {
