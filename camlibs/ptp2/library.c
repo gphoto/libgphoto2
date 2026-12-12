@@ -6270,8 +6270,15 @@ camera_trigger_canon_eos_capture (Camera *camera, GPContext *context)
 	int			back_off_wait = 0;
 	uint32_t		result;
 	PTPDevicePropDesc	dpd;
+	char			buf[1024];
+	int			autofocus = 1;
 
 	GP_LOG_D ("camera_trigger_canon_eos_capture");
+	/* This is a gphoto setting controlling capture behavior, not the
+	 * camera's AF/MF mode or the focus switch on the lens. */
+	if ((GP_OK == gp_setting_get("ptp2", "autofocus", buf)) && !strcmp(buf, "off"))
+		autofocus = 0;
+	GP_LOG_D ("Canon EOS capture autofocus=%d", autofocus);
 
 	if (!params->eos_captureenabled)
 		camera_prepare_capture (camera, context);
@@ -6323,7 +6330,7 @@ camera_trigger_canon_eos_capture (Camera *camera, GPContext *context)
 			}
 			ret = GP_OK;
 			/* half press now - initiate focusing (second param = 1 -> disabled AF) and wait for result */
-			C_PTP_REP_MSG (ptp_canon_eos_remotereleaseon (params, 1, 0), _("Canon EOS Half-Press failed"));
+			C_PTP_REP_MSG (ptp_canon_eos_remotereleaseon (params, 1, !autofocus), _("Canon EOS Half-Press failed"));
 
 			/* at this point, the focusing is complete and either succeded or failed. This has been verified with
 			 * a 5Dm2, 5Ds and R8. The RemoteReleaseOn call may take e.g. up to 8s on a 5Dm2 with a slow lens. */
@@ -6359,11 +6366,11 @@ camera_trigger_canon_eos_capture (Camera *camera, GPContext *context)
 				if (in_focus)
 					break;
 				/* for manual focus, wait until we received an event or 0.1s passed */
-				if (manual_focus && (received_events || time_since (get_events_start) >= 100))
+				if ((manual_focus || !autofocus) && (received_events || time_since (get_events_start) >= 100))
 					break;
 			} while (waiting_for_timeout (&back_off_wait, get_events_start, 500)); /* wait up to 500ms for focus events */
 
-			if (!in_focus && !manual_focus) {
+			if (!in_focus && autofocus && !manual_focus) {
 				GP_LOG_E("Auto-Focus failed\n");
 			}
 			if (ret != GP_OK) {
@@ -6372,7 +6379,7 @@ camera_trigger_canon_eos_capture (Camera *camera, GPContext *context)
 			}
 
 			/* full press now */
-			res = LOG_ON_PTP_E (ptp_canon_eos_remotereleaseon (params, 2, 0));
+			res = LOG_ON_PTP_E (ptp_canon_eos_remotereleaseon (params, 2, !autofocus));
 			if (res != PTP_RC_OK) {
 				/* if the Full Press failed, try to roll back the release and do not exit Half-Pressed. */
 				ptp_check_eos_events (params);
@@ -6393,6 +6400,7 @@ camera_trigger_canon_eos_capture (Camera *camera, GPContext *context)
 			/* Canon EOS M series */
 			int button = 0, eos_m_focus_done = 0;
 
+            /* TODO: test @autofocus on EOS M */
 			C_PTP_REP_MSG (ptp_canon_eos_remotereleaseon (params, 3, 0), _("Canon EOS M Full-Press failed"));
 
 			struct timeval focus_start = time_now(); /* This might be a misnomer, see EOS case above. */
