@@ -130,8 +130,9 @@ static int
 gp_port_vusb_open (GPPort *port)
 {
 	gp_log(GP_LOG_DEBUG,__FUNCTION__,"(%s)", port->settings.usb.port);
+	/* Keep the open one, as the other libraries do */
 	if (port->pl->isopen)
-		return GP_ERROR;
+		return GP_OK;
 	port->pl->vcamera->open(port->pl->vcamera, port->settings.usb.port);
 	port->pl->isopen = 1;
 	return GP_OK;
@@ -141,8 +142,9 @@ static int
 gp_port_vusb_close (GPPort *port)
 {
 	gp_log(GP_LOG_DEBUG,__FUNCTION__,"()");
+	/* e.g. gp_port_free after gp_camera_exit, as the other libraries do */
 	if (!port->pl->isopen)
-		return GP_ERROR;
+		return GP_OK;
 	port->pl->vcamera->close(port->pl->vcamera);
 	port->pl->isopen = 0;
 	return GP_OK;
