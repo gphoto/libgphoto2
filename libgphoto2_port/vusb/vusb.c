@@ -100,6 +100,11 @@ static int gp_port_vusb_init (GPPort *dev)
 	C_MEM (dev->pl = calloc (1, sizeof (GPPortPrivateLibrary)));
 
 	dev->pl->vcamera = vcamera_new(NIKON_D750);
+	if (!dev->pl->vcamera) {
+		free (dev->pl);
+		dev->pl = NULL;
+		return GP_ERROR_NO_MEMORY;
+	}
 	dev->pl->vcamera->init(dev->pl->vcamera);
 
 	return GP_OK;
@@ -109,6 +114,8 @@ static int
 gp_port_vusb_exit (GPPort *port)
 {
 	gp_log(GP_LOG_DEBUG,__FUNCTION__,"()");
+	if (!port->pl)	/* gp_port_vusb_init failed */
+		return GP_OK;
 	port->pl->vcamera->exit(port->pl->vcamera);
 	free (port->pl->vcamera);
 	port->pl->vcamera = NULL;
@@ -123,8 +130,9 @@ static int
 gp_port_vusb_open (GPPort *port)
 {
 	gp_log(GP_LOG_DEBUG,__FUNCTION__,"(%s)", port->settings.usb.port);
+	/* Keep the open one, as the other libraries do */
 	if (port->pl->isopen)
-		return GP_ERROR;
+		return GP_OK;
 	port->pl->vcamera->open(port->pl->vcamera, port->settings.usb.port);
 	port->pl->isopen = 1;
 	return GP_OK;
@@ -134,8 +142,9 @@ static int
 gp_port_vusb_close (GPPort *port)
 {
 	gp_log(GP_LOG_DEBUG,__FUNCTION__,"()");
+	/* e.g. gp_port_free after gp_camera_exit, as the other libraries do */
 	if (!port->pl->isopen)
-		return GP_ERROR;
+		return GP_OK;
 	port->pl->vcamera->close(port->pl->vcamera);
 	port->pl->isopen = 0;
 	return GP_OK;
