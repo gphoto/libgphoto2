@@ -225,6 +225,48 @@ gp_port_usb_exit (GPPort *port)
 
 static int gp_port_usb_find_path_lib(GPPort *);
 
+/*
+ * Translates the negative errno libusb 0.1 returns for a failed transfer,
+ * telling the errors the callers handle apart, as libusb1 does.
+ */
+static int
+gp_port_usb_translate_error (int ret, int default_error)
+{
+	switch (-ret) {
+	case ETIMEDOUT:	return GP_ERROR_TIMEOUT;
+	case ENODEV:	return GP_ERROR_IO_USB_FIND;
+	case ENOMEM:	return GP_ERROR_NO_MEMORY;
+	default:	return default_error;
+	}
+}
+
+/* Attaches the kernel driver detached by gp_port_usb_open again. */
+static void
+gp_port_usb_reattach_kernel_driver (GPPort *port)
+{
+#if defined(LIBUSB_HAS_GET_DRIVER_NP) && defined(LIBUSB_HAS_DETACH_KERNEL_DRIVER_NP) && defined(USBDEVFS_CONNECT)
+	if (port->pl->detached) {
+		char filename[PATH_MAX + 1];
+		int fd;
+
+		/* FIXME shouldn't be a fixed path to usb root */
+		snprintf(filename, sizeof(filename) - 1, "%s/%s/%s", "/dev/bus/usb", port->pl->d->bus->dirname, port->pl->d->filename);
+		fd = open(filename, O_RDWR);
+
+		if (fd >= 0) {
+			struct usbdevfs_ioctl command;
+			command.ifno = 0;
+			command.ioctl_code = USBDEVFS_CONNECT;
+			command.data = NULL;
+			if (ioctl(fd, USBDEVFS_IOCTL, &command))
+				GP_LOG_D ("reattach kernel driver failed");
+			close(fd);
+		}
+	}
+#endif
+	port->pl->detached = 0;
+}
+
 static int
 gp_port_usb_open (GPPort *port)
 {
@@ -233,8 +275,23 @@ gp_port_usb_open (GPPort *port)
 
 	GP_LOG_D ("gp_port_usb_open(%p)", port);
 	C_PARAMS (port);
+
+	/*
+	 * Opening it again would leak the handle open, keeping its interface
+	 * claimed, and fail to claim it on the new one.
+	 */
+	if (port->pl->dh)
+		return GP_OK;
+
 	if (!port->pl->d) {
+		/* e.g. the device was unplugged since the port was listed */
 		ret = gp_port_usb_find_path_lib(port);
+		if (ret == GP_ERROR_IO_USB_FIND)
+			gp_port_set_error (port, _("Could not find the USB device at '%s'. "
+						   "Make sure it is still connected."),
+					   port->settings.usb.port);
+		if (ret < GP_OK)
+			return ret;
 		C_PARAMS (port->pl->d);
 	}
 
@@ -259,6 +316,8 @@ gp_port_usb_open (GPPort *port)
 	if (strstr(name,"usbfs") || strstr(name,"storage")) {
 		/* other gphoto instance most likely */
 		gp_port_set_error (port, _("Camera is already in use."));
+		usb_close (port->pl->dh);
+		port->pl->dh = NULL;
 		return GP_ERROR_IO_LOCK;
 	}
 
@@ -298,6 +357,9 @@ gp_port_usb_open (GPPort *port)
 #endif
 #endif
 				   "sdc2xx, stv680, spca50x");
+		gp_port_usb_reattach_kernel_driver (port);
+		usb_close (port->pl->dh);
+		port->pl->dh = NULL;
 		return GP_ERROR_IO_USB_CLAIM;
 	}
 	return GP_OK;
@@ -306,7 +368,13 @@ gp_port_usb_open (GPPort *port)
 static int
 gp_port_usb_close (GPPort *port)
 {
-	C_PARAMS (port && port->pl->dh);
+	int ret = GP_OK;
+
+	C_PARAMS (port);
+
+	/* e.g. gp_port_free after gp_camera_exit, as the other libraries do */
+	if (!port->pl->dh)
+		return GP_OK;
 
 	if (usb_release_interface (port->pl->dh,
 				   port->settings.usb.interface) < 0) {
@@ -315,7 +383,8 @@ gp_port_usb_close (GPPort *port)
 					   "interface %d (%s)."),
 				   port->settings.usb.interface,
 				   strerror(saved_errno));
-		return (GP_ERROR_IO);
+		/* Still close the device below, not to leak its handle. */
+		ret = GP_ERROR_IO;
 	}
 
 #if 0
@@ -333,37 +402,19 @@ gp_port_usb_close (GPPort *port)
 		}
 	}
 #endif
-#if defined(LIBUSB_HAS_GET_DRIVER_NP) && defined(LIBUSB_HAS_DETACH_KERNEL_DRIVER_NP) && defined(USBDEVFS_CONNECT)
-	if (port->pl->detached) {
-		char filename[PATH_MAX + 1];
-		int fd;
+	gp_port_usb_reattach_kernel_driver (port);
 
-		/* FIXME shouldn't be a fixed path to usb root */
-		snprintf(filename, sizeof(filename) - 1, "%s/%s/%s", "/dev/bus/usb", port->pl->d->bus->dirname, port->pl->d->filename);
-		fd = open(filename, O_RDWR);
-
-		if (fd >= 0) {
-			struct usbdevfs_ioctl command;
-			command.ifno = 0;
-			command.ioctl_code = USBDEVFS_CONNECT;
-			command.data = NULL;
-			if (ioctl(fd, USBDEVFS_IOCTL, &command))
-				GP_LOG_D ("reattach kernel driver failed");
-			close(fd);
-		}
-	}
-#endif
-
+	/* usb_close frees the handle even when closing the device fails. */
 	if (usb_close (port->pl->dh) < 0) {
 		int saved_errno = errno;
 		gp_port_set_error (port, _("Could not close USB port (%s)."),
 				   strerror(saved_errno));
-		return (GP_ERROR_IO);
+		ret = GP_ERROR_IO;
 	}
 
 	port->pl->dh = NULL;
 
-	return GP_OK;
+	return ret;
 }
 
 static int
@@ -401,7 +452,7 @@ gp_port_usb_write (GPPort *port, const char *bytes, int size)
 	ret = usb_bulk_write (port->pl->dh, port->settings.usb.outep,
 			   (char *) bytes, size, port->timeout);
 	if (ret < 0)
-		return (GP_ERROR_IO_WRITE);
+		return gp_port_usb_translate_error (ret, GP_ERROR_IO_WRITE);
 
 	return (ret);
 }
@@ -416,7 +467,7 @@ gp_port_usb_read(GPPort *port, char *bytes, int size)
 	ret = usb_bulk_read(port->pl->dh, port->settings.usb.inep,
 			     bytes, size, port->timeout);
 	if (ret < 0)
-		return GP_ERROR_IO_READ;
+		return gp_port_usb_translate_error (ret, GP_ERROR_IO_READ);
 
 	return ret;
 }
@@ -448,10 +499,28 @@ gp_port_usb_check_int (GPPort *port, char *bytes, int size, int timeout)
 	ret = usb_interrupt_read(port->pl->dh, port->settings.usb.intep,
 			     bytes, size, timeout);
 	if (ret < 0) {
-		if ((errno == EAGAIN) || (errno == ETIMEDOUT))
+		/* the error is returned, errno only set by some implementations */
+		if ((ret == -EAGAIN) || (errno == EAGAIN) || (errno == ETIMEDOUT))
 			return GP_ERROR_TIMEOUT;
-		return GP_ERROR_IO_READ;
+		return gp_port_usb_translate_error (ret, GP_ERROR_IO_READ);
 	}
+	return ret;
+}
+
+/* Sends a control message, returning how many bytes were transferred */
+static int
+gp_port_usb_msg (GPPort *port, int requesttype, int request, int value,
+	int index, char *bytes, int size, int default_error)
+{
+	int ret;
+
+	C_PARAMS (port && port->pl->dh);
+
+	ret = usb_control_msg (port->pl->dh, requesttype, request, value,
+			       index, bytes, size, port->timeout);
+	/* not the negative errno, it would be taken for another error */
+	if (ret < 0)
+		return gp_port_usb_translate_error (ret, default_error);
 	return ret;
 }
 
@@ -459,22 +528,16 @@ static int
 gp_port_usb_msg_write_lib(GPPort *port, int request, int value, int index,
 	char *bytes, int size)
 {
-	C_PARAMS (port && port->pl->dh);
-
-	return usb_control_msg(port->pl->dh,
-		USB_TYPE_VENDOR | USB_RECIP_DEVICE,
-		request, value, index, bytes, size, port->timeout);
+	return gp_port_usb_msg (port, USB_TYPE_VENDOR | USB_RECIP_DEVICE,
+		request, value, index, bytes, size, GP_ERROR_IO_WRITE);
 }
 
 static int
 gp_port_usb_msg_read_lib(GPPort *port, int request, int value, int index,
 	char *bytes, int size)
 {
-	C_PARAMS (port && port->pl->dh);
-
-	return usb_control_msg(port->pl->dh,
-		USB_TYPE_VENDOR | USB_RECIP_DEVICE | USB_ENDPOINT_IN,
-		request, value, index, bytes, size, port->timeout);
+	return gp_port_usb_msg (port, USB_TYPE_VENDOR | USB_RECIP_DEVICE | USB_ENDPOINT_IN,
+		request, value, index, bytes, size, GP_ERROR_IO_READ);
 }
 
 /* The next two functions support the nonstandard request types 0x41 (write)
@@ -485,11 +548,8 @@ static int
 gp_port_usb_msg_interface_write_lib(GPPort *port, int request,
 	int value, int index, char *bytes, int size)
 {
-	C_PARAMS (port && port->pl->dh);
-
-	return usb_control_msg(port->pl->dh,
-		USB_TYPE_VENDOR | USB_RECIP_INTERFACE,
-		request, value, index, bytes, size, port->timeout);
+	return gp_port_usb_msg (port, USB_TYPE_VENDOR | USB_RECIP_INTERFACE,
+		request, value, index, bytes, size, GP_ERROR_IO_WRITE);
 }
 
 
@@ -497,11 +557,8 @@ static int
 gp_port_usb_msg_interface_read_lib(GPPort *port, int request,
 	int value, int index, char *bytes, int size)
 {
-	C_PARAMS (port && port->pl->dh);
-
-	return usb_control_msg(port->pl->dh,
-		USB_TYPE_VENDOR | USB_RECIP_INTERFACE | USB_ENDPOINT_IN,
-		request, value, index, bytes, size, port->timeout);
+	return gp_port_usb_msg (port, USB_TYPE_VENDOR | USB_RECIP_INTERFACE | USB_ENDPOINT_IN,
+		request, value, index, bytes, size, GP_ERROR_IO_READ);
 }
 
 
@@ -513,11 +570,8 @@ static int
 gp_port_usb_msg_class_write_lib(GPPort *port, int request,
 	int value, int index, char *bytes, int size)
 {
-	C_PARAMS (port && port->pl->dh);
-
-	return usb_control_msg(port->pl->dh,
-		USB_TYPE_CLASS | USB_RECIP_INTERFACE,
-		request, value, index, bytes, size, port->timeout);
+	return gp_port_usb_msg (port, USB_TYPE_CLASS | USB_RECIP_INTERFACE,
+		request, value, index, bytes, size, GP_ERROR_IO_WRITE);
 }
 
 
@@ -525,11 +579,8 @@ static int
 gp_port_usb_msg_class_read_lib(GPPort *port, int request,
 	int value, int index, char *bytes, int size)
 {
-	C_PARAMS (port && port->pl->dh);
-
-	return usb_control_msg(port->pl->dh,
-		USB_TYPE_CLASS | USB_RECIP_INTERFACE | USB_ENDPOINT_IN,
-		request, value, index, bytes, size, port->timeout);
+	return gp_port_usb_msg (port, USB_TYPE_CLASS | USB_RECIP_INTERFACE | USB_ENDPOINT_IN,
+		request, value, index, bytes, size, GP_ERROR_IO_READ);
 }
 
 /*
@@ -706,6 +757,54 @@ gp_port_usb_find_first_altsetting(struct usb_device *dev, int *config, int *inte
 	return -1;
 }
 
+/* Sets the default settings of the port from the given altsetting of the device */
+static void
+gp_port_usb_set_defaults (GPPort *port, struct usb_device *dev, int config, int interface, int altsetting)
+{
+	struct usb_interface_descriptor *intf =
+		&dev->config[config].interface[interface].altsetting[altsetting];
+	int i;
+
+	if (intf->bInterfaceClass == USB_CLASS_MASS_STORAGE) {
+		GP_LOG_D ("USB device (vendor 0x%x, product 0x%x) is a mass"
+			  " storage device, and might not function with gphoto2."
+			  " Reference: %s", dev->descriptor.idVendor,
+			  dev->descriptor.idProduct, URL_USB_MASSSTORAGE);
+	}
+
+	port->settings.usb.config = dev->config[config].bConfigurationValue;
+	port->settings.usb.interface = intf->bInterfaceNumber;
+	port->settings.usb.altsetting = intf->bAlternateSetting;
+
+	port->settings.usb.inep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_IN, USB_ENDPOINT_TYPE_BULK);
+	port->settings.usb.outep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_OUT, USB_ENDPOINT_TYPE_BULK);
+	port->settings.usb.intep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_IN, USB_ENDPOINT_TYPE_INTERRUPT);
+
+	/* the size of the in endpoint of this altsetting, 0 when it has none */
+	port->settings.usb.maxpacketsize = 0;
+	for (i = 0; i < intf->bNumEndpoints; i++) {
+		if (port->settings.usb.inep == intf->endpoint[i].bEndpointAddress) {
+			port->settings.usb.maxpacketsize = intf->endpoint[i].wMaxPacketSize;
+			break;
+		}
+	}
+	GP_LOG_D ("Detected defaults: config %d, interface %d, altsetting %d, "
+		  "idVendor ID %04x, idProduct %04x, inep %02x, outep %02x, intep %02x, "
+		  "maxpacketsize %d, class %02x, subclass %02x",
+		port->settings.usb.config,
+		port->settings.usb.interface,
+		port->settings.usb.altsetting,
+		dev->descriptor.idVendor,
+		dev->descriptor.idProduct,
+		port->settings.usb.inep,
+		port->settings.usb.outep,
+		port->settings.usb.intep,
+		port->settings.usb.maxpacketsize,
+		intf->bInterfaceClass,
+		intf->bInterfaceSubClass
+		);
+}
+
 static int
 gp_port_usb_find_device_lib(GPPort *port, int idvendor, int idproduct)
 {
@@ -765,43 +864,8 @@ gp_port_usb_find_device_lib(GPPort *port, int idvendor, int idproduct)
 				gp_port_usb_find_first_altsetting(dev, &config, &interface, &altsetting);
 
 				/* Set the defaults */
-				if (dev->config) {
-					int i;
-
-					if (dev->config[config].interface[interface].altsetting[altsetting].bInterfaceClass
-					    == USB_CLASS_MASS_STORAGE) {
-						GP_LOG_D ("USB device (vendor 0x%x, product 0x%x) is a mass"
-							  " storage device, and might not function with gphoto2."
-							  " Reference: %s", idvendor, idproduct, URL_USB_MASSSTORAGE);
-					}
-					port->settings.usb.config = dev->config[config].bConfigurationValue;
-					port->settings.usb.interface = dev->config[config].interface[interface].altsetting[altsetting].bInterfaceNumber;
-					port->settings.usb.altsetting = dev->config[config].interface[interface].altsetting[altsetting].bAlternateSetting;
-
-					port->settings.usb.inep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_IN, USB_ENDPOINT_TYPE_BULK);
-					port->settings.usb.outep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_OUT, USB_ENDPOINT_TYPE_BULK);
-					port->settings.usb.intep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_IN, USB_ENDPOINT_TYPE_INTERRUPT);
-
-					port->settings.usb.maxpacketsize = 0;
-					GP_LOG_D ("inep to look for is %02x", port->settings.usb.inep);
-					for (i=0;i<dev->config[config].interface[interface].altsetting[altsetting].bNumEndpoints;i++) {
-						if (port->settings.usb.inep == dev->config[config].interface[interface].altsetting[altsetting].endpoint[i].bEndpointAddress) {
-							port->settings.usb.maxpacketsize = dev->config[config].interface[interface].altsetting[altsetting].endpoint[i].wMaxPacketSize;
-							break;
-						}
-					}
-					GP_LOG_D ("Detected defaults: config %d, interface %d, altsetting %d, "
-						  "inep %02x, outep %02x, intep %02x, class %02x, subclass %02x",
-						port->settings.usb.config,
-						port->settings.usb.interface,
-						port->settings.usb.altsetting,
-						port->settings.usb.inep,
-						port->settings.usb.outep,
-						port->settings.usb.intep,
-						dev->config[config].interface[interface].altsetting[altsetting].bInterfaceClass,
-						dev->config[config].interface[interface].altsetting[altsetting].bInterfaceSubClass
-						);
-				}
+				if (config >= 0)
+					gp_port_usb_set_defaults (port, dev, config, interface, altsetting);
 
 				return GP_OK;
 			}
@@ -859,37 +923,8 @@ gp_port_usb_find_path_lib(GPPort *port)
 			gp_port_usb_find_first_altsetting(dev, &config, &interface, &altsetting);
 
 			/* Set the defaults */
-			if (dev->config) {
-				int i;
-
-				port->settings.usb.config = dev->config[config].bConfigurationValue;
-				port->settings.usb.interface = dev->config[config].interface[interface].altsetting[altsetting].bInterfaceNumber;
-				port->settings.usb.altsetting = dev->config[config].interface[interface].altsetting[altsetting].bAlternateSetting;
-
-				port->settings.usb.inep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_IN, USB_ENDPOINT_TYPE_BULK);
-				port->settings.usb.outep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_OUT, USB_ENDPOINT_TYPE_BULK);
-				port->settings.usb.intep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_IN, USB_ENDPOINT_TYPE_INTERRUPT);
-
-				port->settings.usb.maxpacketsize = 0;
-				GP_LOG_D ("inep to look for is %02x", port->settings.usb.inep);
-				for (i=0;i<dev->config[config].interface[interface].altsetting[altsetting].bNumEndpoints;i++) {
-					if (port->settings.usb.inep == dev->config[config].interface[interface].altsetting[altsetting].endpoint[i].bEndpointAddress) {
-						port->settings.usb.maxpacketsize = dev->config[config].interface[interface].altsetting[altsetting].endpoint[i].wMaxPacketSize;
-						break;
-					}
-				}
-				GP_LOG_D ("Detected defaults: config %d, interface %d, altsetting %d, "
-					  "inep %02x, outep %02x, intep %02x, class %02x, subclass %02x",
-					port->settings.usb.config,
-					port->settings.usb.interface,
-					port->settings.usb.altsetting,
-					port->settings.usb.inep,
-					port->settings.usb.outep,
-					port->settings.usb.intep,
-					dev->config[config].interface[interface].altsetting[altsetting].bInterfaceClass,
-					dev->config[config].interface[interface].altsetting[altsetting].bInterfaceSubClass
-					);
-			}
+			if (config >= 0)
+				gp_port_usb_set_defaults (port, dev, config, interface, altsetting);
 			return GP_OK;
 		}
 	}
@@ -1066,8 +1101,11 @@ gp_port_usb_match_device_by_class(struct usb_device *dev, int class, int subclas
 	    (subclass == -1 ||
 	     dev->descriptor.bDeviceSubClass == subclass) &&
 	    (protocol == -1 ||
-	     dev->descriptor.bDeviceProtocol == protocol))
+	     dev->descriptor.bDeviceProtocol == protocol)) {
+		/* Use the first config, interface and altsetting we find */
+		gp_port_usb_find_first_altsetting(dev, configno, interfaceno, altsettingno);
 		return 1;
+	}
 
 	if (!dev->config)
 		return 0;
@@ -1153,36 +1191,8 @@ gp_port_usb_find_device_by_class_lib(GPPort *port, int class, int subclass, int 
 			port->pl->d = dev;
 			GP_LOG_D ("Found USB class device (class 0x%x, subclass, 0x%x, protocol 0x%x)", class, subclass, protocol);
 			/* Set the defaults */
-			if (dev->config) {
-				int i;
-
-				port->settings.usb.config = dev->config[config].bConfigurationValue;
-				port->settings.usb.interface = dev->config[config].interface[interface].altsetting[altsetting].bInterfaceNumber;
-				port->settings.usb.altsetting = dev->config[config].interface[interface].altsetting[altsetting].bAlternateSetting;
-
-				port->settings.usb.inep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_IN, USB_ENDPOINT_TYPE_BULK);
-				port->settings.usb.outep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_OUT, USB_ENDPOINT_TYPE_BULK);
-				port->settings.usb.intep = gp_port_usb_find_ep(dev, config, interface, altsetting, USB_ENDPOINT_IN, USB_ENDPOINT_TYPE_INTERRUPT);
-				port->settings.usb.maxpacketsize = 0;
-				GP_LOG_D ("inep to look for is %02x", port->settings.usb.inep);
-				for (i=0;i<dev->config[config].interface[interface].altsetting[altsetting].bNumEndpoints;i++) {
-					if (port->settings.usb.inep == dev->config[config].interface[interface].altsetting[altsetting].endpoint[i].bEndpointAddress) {
-						port->settings.usb.maxpacketsize = dev->config[config].interface[interface].altsetting[altsetting].endpoint[i].wMaxPacketSize;
-						break;
-					}
-				}
-				GP_LOG_D ("Detected defaults: config %d, interface %d, altsetting %d, "
-					  "idVendor ID %04x, idProduct %04x, inep %02x, outep %02x, intep %02x",
-					port->settings.usb.config,
-					port->settings.usb.interface,
-					port->settings.usb.altsetting,
-					dev->descriptor.idVendor,
-					dev->descriptor.idProduct,
-					port->settings.usb.inep,
-					port->settings.usb.outep,
-					port->settings.usb.intep
-					);
-			}
+			if (config >= 0)
+				gp_port_usb_set_defaults (port, dev, config, interface, altsetting);
 
 			return GP_OK;
 		}
