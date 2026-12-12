@@ -249,6 +249,13 @@ gp_port_usbscsi_open (GPPort *port)
 	const int max_tries = 5;
 	const char *path = port->settings.usbscsi.path;
 
+	/*
+	 * Opening it again would leak the descriptor, and fail to lock the
+	 * device, as the one open holds the lock already.
+	 */
+	if (port->pl->fd != -1)
+		return GP_OK;
+
 	port->pl->fd = open (path, O_RDWR);
 	if (port->pl->fd == -1) {
 		gp_port_set_error (port, _("Failed to open '%s' (%m)."), path);
@@ -281,8 +288,12 @@ gp_port_usbscsi_close (GPPort *port)
 	if (close (port->pl->fd) == -1) {
 		gp_port_set_error (port, _("Could not close "
 			"'%s' (%m)."), port->settings.usbscsi.path);
-		return GP_ERROR_IO;
+		result = GP_ERROR_IO;
 	}
+	/*
+	 * The descriptor is released even when close fails (and closing it
+	 * again could close another one reusing it).
+	 */
 	port->pl->fd = -1;
 
 	return result;

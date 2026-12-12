@@ -163,10 +163,13 @@ gp_port_usbdiskdirect_get_usb_id (const char *disk,
 {
 	FILE *f;
 	char c, *s, buf[32], path[PATH_MAX + 1];
+	const char *xpath;
 
 	snprintf (path, sizeof (path), "/sys/block/%s", disk);
-	snprintf (path, sizeof (path), "%s/../../../../../modalias",
-		  gp_port_usbdiskdirect_resolve_symlink(path));
+	xpath = gp_port_usbdiskdirect_resolve_symlink(path);
+	if (!xpath)
+		return GP_ERROR_IO_SUPPORTED_USB;
+	snprintf (path, sizeof (path), "%s/../../../../../modalias", xpath);
 
 	f = fopen (path, "r");
 	if (!f)
@@ -253,14 +256,18 @@ gp_port_usbdiskdirect_open (GPPort *port)
 	const int max_tries = 5;
 	const char *path = port->settings.usbdiskdirect.path;
 
+	/* Opening it again would leak the descriptor, and keep its lock. */
+	if (port->pl->fd != -1)
+		return GP_OK;
+
 	result = gp_port_usbdiskdirect_lock (port, path);
 	if (result != GP_OK) {
 		for (i = 0; i < max_tries; i++) {
+			GP_LOG_D ("Failed to get a lock, trying again...");
+			sleep (1);
 			result = gp_port_usbdiskdirect_lock (port, path);
 			if (result == GP_OK)
 				break;
-			GP_LOG_D ("Failed to get a lock, trying again...");
-			sleep (1);
 		}
 		CHECK (result)
 	}
@@ -277,20 +284,26 @@ gp_port_usbdiskdirect_open (GPPort *port)
 static int
 gp_port_usbdiskdirect_close (GPPort *port)
 {
+	int result = GP_OK;
+
 	if (!port || port->pl->fd == -1)
 		return GP_OK;
 
 	if (close (port->pl->fd) == -1) {
 		gp_port_set_error (port, _("Could not close "
 			"'%s' (%m)."), port->settings.usbdiskdirect.path);
-		return GP_ERROR_IO;
+		result = GP_ERROR_IO;
 	}
+	/*
+	 * The descriptor is released even when close fails (and closing it
+	 * again could close another one reusing it), so unlock it too.
+	 */
 	port->pl->fd = -1;
 
 	CHECK (gp_port_usbdiskdirect_unlock (port,
 					port->settings.usbdiskdirect.path))
 
-	return GP_OK;
+	return result;
 }
 
 static int gp_port_usbdiskdirect_seek (GPPort *port, int offset, int whence)
