@@ -155,6 +155,8 @@ gp_port_set_info (GPPort *port, GPPortInfo info)
 
 	/* Clean up */
 	if (port->pc->ops) {
+		/* Not to leak the device of an open port, as gp_port_free does */
+		gp_port_close (port);
 		gp_port_exit (port);
 		free (port->pc->ops);
 		port->pc->ops = NULL;
