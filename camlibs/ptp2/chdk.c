@@ -1133,7 +1133,13 @@ chdk_camera_capture (Camera *camera, CameraCaptureType type, CameraFilePath *pat
 		ret = GP_ERROR;
 	}
 	free (table);
-	return ret;
+	if (ret != GP_OK)
+		return ret;
+	/* Tell the filesystem about the new file, as the other capture
+	 * paths do. Without this a folder already listed in this session
+	 * does not know the new file, and reading it fails with
+	 * GP_ERROR_FILE_NOT_FOUND until the camera is closed and opened. */
+	return gp_filesystem_append (camera->fs, path->folder, path->name, context);
 }
 
 #ifdef HAVE_LIBJPEG
