@@ -1937,6 +1937,32 @@ struct _PTPCanonEOSEvent {
 };
 typedef struct _PTPCanonEOSEvent PTPCanonEOSEvent;
 
+/* An AF frame from the type-8 record of the EOS live view data
+ * (GetViewFinderData, 0x9153). The state matches the frame the camera
+ * draws on its screen: 0x01 in focus after a half press (green), 0x04
+ * tracked in AI Servo (blue), 0x10 an AF point, zone or area (white) and
+ * 0x20 a detected subject or the AF area (white). Seen on an EOS R50: 16
+ * for an AF point or zone, 32 for a detected subject or the AF area, 17
+ * and 20 once focused or tracked. An EOS R and an EOS M50 list each AF
+ * zone as a frame (143 in Face+Tracking, 25 in Zone AF) with 0 while it
+ * idles, 16 during a half press, and 1 or 4 for the zones focused or
+ * tracked; the M50 used 1 in AI Servo too, as its screen showed.
+ * The kind was 3 on the R50 for the Spot AF and 1-point AF frame, the
+ * main point of Expand AF area and a centred Flexible Zone, all of them
+ * centred, and 1 for everything else: detected subjects, the AF area,
+ * the points around an expanded one, a zone off centre, and a centred
+ * zone during a half press. It was always 1 on the EOS R and the M50;
+ * what it means is not known. */
+typedef struct _PTPCanonEOSAFFrame {
+	uint32_t	state;
+	uint32_t	kind;
+	uint32_t	x;	/* top left corner and size, in sensor pixels */
+	uint32_t	y;
+	uint32_t	w;
+	uint32_t	h;
+} PTPCanonEOSAFFrame;
+typedef ARRAY_OF(PTPCanonEOSAFFrame) PTPCanonEOSAFFrames;
+
 typedef struct _PTPCanonEOSDeviceInfo {
 	/* length */
 	uint32_t Events_len;
@@ -4411,14 +4437,11 @@ struct _PTPParams {
 	uint32_t		eos_zoompos_x;
 	uint32_t		eos_zoompos_y;
 	/*
-	 * First AF frame (x,y,w,h in sensor pixels) from the type-8 LV record
-	 * of the last GetViewFinderData (0x9153) reply, returned by eosafframe.
-	 * All 0 when that reply had none.
+	 * AF frames from the type-8 LV record of the last GetViewFinderData
+	 * (0x9153) reply, returned by eosafframe (the first) and eosafframes.
+	 * Empty when that reply had none.
 	 */
-	uint32_t		eos_afframe_x;
-	uint32_t		eos_afframe_y;
-	uint32_t		eos_afframe_w;
-	uint32_t		eos_afframe_h;
+	PTPCanonEOSAFFrames	eos_afframes;
 
 	/* PTP: Nikon specifics */
 	int			controlmode;

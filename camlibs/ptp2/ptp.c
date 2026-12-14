@@ -2125,6 +2125,7 @@ ptp_free_params (PTPParams *params)
 	free (params->wifi_profiles);
 	free_array (&params->storageids);
 	free_array (&params->events);
+	free_array (&params->eos_afframes);
 
 	free_array_recusive (&params->objects, ptp_free_object);
 	free_array_recusive (&params->canon_props, ptp_free_devicepropdesc);

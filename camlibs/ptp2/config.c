@@ -9956,9 +9956,53 @@ _get_Canon_EOS_AFFrame(CONFIG_GET_ARGS) {
 	gp_widget_new (GP_WIDGET_TEXT, _(menu->label), widget);
 	gp_widget_set_name (*widget, menu->name);
 
-	sprintf (buf, "%u,%u,%u,%u", params->eos_afframe_x, params->eos_afframe_y,
-		 params->eos_afframe_w, params->eos_afframe_h);
+	if (params->eos_afframes.len) {
+		PTPCanonEOSAFFrame	*frame = &params->eos_afframes.val[0];
+
+		sprintf (buf, "%u,%u,%u,%u", frame->x, frame->y, frame->w, frame->h);
+	} else
+		strcpy (buf, "0,0,0,0");
 	gp_widget_set_value (*widget, buf);
+	return GP_OK;
+}
+
+/* All AF frames from the last CapturePreview, separated by ";", each as
+ * x,y,width,height,state,kind (see PTPCanonEOSAFFrame). Empty if the last
+ * frame had none or no frame has been read. As seen on the EOS R50: no
+ * frame while nothing is detected, state 32 for a detected eye, face or
+ * body, 17 once a half press has focused on it, and while tracking (AI
+ * Servo, or AI Focus once it switches to it) a frame with state 32 for the
+ * AF area followed by the tracked subject (20). An EOS R and an EOS M50
+ * list every AF zone instead while no face is detected, 143 in
+ * Face+Tracking. */
+static int
+_get_Canon_EOS_AFFrames(CONFIG_GET_ARGS) {
+	PTPParams	*params = &(camera->pl->params);
+	/* ";" and six uint32 with commas take at most 66 characters */
+	size_t		size = (size_t)params->eos_afframes.len * 70 + 1;
+	char		*buf;
+	size_t		off = 0;
+
+	C_MEM (buf = malloc (size));
+	gp_widget_new (GP_WIDGET_TEXT, _(menu->label), widget);
+	gp_widget_set_name (*widget, menu->name);
+
+	buf[0] = 0;
+	for_each (PTPCanonEOSAFFrame*, frame, params->eos_afframes) {
+		int	n;
+
+		n = snprintf (buf + off, size - off, "%s%u,%u,%u,%u,%u,%u",
+			      off ? ";" : "", frame->x, frame->y, frame->w, frame->h,
+			      frame->state, frame->kind);
+		/* Keep only whole frames. */
+		if (n < 0 || (size_t)n >= size - off) {
+			buf[off] = 0;
+			break;
+		}
+		off += n;
+	}
+	gp_widget_set_value (*widget, buf);
+	free (buf);
 	return GP_OK;
 }
 
@@ -12908,6 +12952,8 @@ static struct submenu camera_status_menu[] = {
 	{ N_("Canon EOS Viewfinder Histogram"), "eosviewfinderhistogram", 0, PTP_VENDOR_CANON, PTP_OC_CANON_EOS_GetViewFinderData, _get_Canon_EOS_ViewFinderHistogram, _put_None },
 	/* First AF frame last cached by CapturePreview. */
 	{ N_("Canon EOS AF Frame"),     "eosafframe",       0,  PTP_VENDOR_CANON,   PTP_OC_CANON_EOS_GetViewFinderData, _get_Canon_EOS_AFFrame,         _put_None },
+	/* All AF frames with their state, last cached by CapturePreview. */
+	{ N_("Canon EOS AF Frames"),    "eosafframes",      0,  PTP_VENDOR_CANON,   PTP_OC_CANON_EOS_GetViewFinderData, _get_Canon_EOS_AFFrames,        _put_None },
 	{ 0,0,0,0,0,0,0 },
 };
 
