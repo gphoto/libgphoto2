@@ -328,7 +328,11 @@ ptp_ptpip_getdata (PTPParams* params, PTPContainer* ptp, PTPDataHandler *handler
 	toread = dtoh32a(&xdata[ptpip_data_payload]);
 	free (xdata); xdata = NULL;
 	curread = 0;
-	while (curread < toread) {
+	/* The data phase always ends with an END_DATA packet, which may carry no payload,
+	 * e.g. when START_DATA announced 0 bytes (Sony a7C II GetStorageIDs over Wi-Fi) or
+	 * the camera sent all data in DATA packets. Read until it arrives, or it is left
+	 * in the stream and every later response is read one packet late. */
+	while (1) {
 		ret = ptp_ptpip_cmd_read (params, &hdr, &xdata);
 		if (ret != PTP_RC_OK)
 			return ret;
@@ -340,16 +344,18 @@ ptp_ptpip_getdata (PTPParams* params, PTPContainer* ptp, PTPDataHandler *handler
 				);
 				break;
 			}
-			xret = handler->putfunc (params, handler->priv,
-				datalen, xdata+ptpip_data_payload
-			);
-			if (xret != PTP_RC_OK) {
-				GP_LOG_E ("failed to putfunc of returned data");
-				break;
+			if (datalen) {
+				xret = handler->putfunc (params, handler->priv,
+					datalen, xdata+ptpip_data_payload
+				);
+				if (xret != PTP_RC_OK) {
+					GP_LOG_E ("failed to putfunc of returned data");
+					break;
+				}
 			}
 			curread += datalen;
 			free (xdata); xdata = NULL;
-			continue;
+			break;
 		}
 		if (dtoh32(hdr.type) == PTPIP_DATA_PACKET) {
 			unsigned long datalen = dtoh32(hdr.length)-8-ptpip_data_payload;
