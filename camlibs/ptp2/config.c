@@ -1101,9 +1101,18 @@ _put_Range_UINT8(CONFIG_PUT_ARGS) {
 
 static int
 _get_Fuji_Totalcount(CONFIG_GET_ARGS) {
+	PTPParams *params = &(camera->pl->params);
 	char buf[20];
+	uint32_t v = dpd->CurrentValue.u32;
 
-	sprintf(buf,"%d",dpd->CurrentValue.u32 >> 16);
+	/* Most bodies pack the shutter counter into the high 16 bits.
+	 * The X-M5 (firmware 1.30) was observed to report it unshifted:
+	 * a raw value of 930 at 930 shots, with an advertised range of
+	 * 0 - 0xffffffff. Treat it as a plain 32 bit counter there. */
+	if (params->deviceinfo.Model && !strcmp(params->deviceinfo.Model, "X-M5"))
+		sprintf(buf,"%u",v);
+	else
+		sprintf(buf,"%u",v >> 16);
 	gp_widget_new (GP_WIDGET_TEXT, _(menu->label), widget);
 	gp_widget_set_name (*widget, menu->name);
 	gp_widget_set_value (*widget, buf);
