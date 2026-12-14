@@ -69,10 +69,12 @@
  * rs_init for starting usb shootinp
  */
 
+/* Like chdk_generic_script_run(), but when tablelen is given, a string
+ * return is kept as bytes (it may hold NULs) and its length is stored. */
 static int
-chdk_generic_script_run (
+chdk_script_run_sized (
 	PTPParams *params, const char *luascript,
-	char **table, int *retint, GPContext *context
+	char **table, unsigned int *tablelen, int *retint, GPContext *context
 ) {
 	int			ret = GP_OK;
 	int 			scriptid = 0;
@@ -91,6 +93,8 @@ chdk_generic_script_run (
 
 	*table = NULL;
 	*retint = -1;
+	if (tablelen)
+		*tablelen = 0;
 
 	while (1) {
 		C_PTP (ptp_chdk_get_script_status(params, &status));
@@ -114,6 +118,13 @@ chdk_generic_script_run (
 					*retint = le32atoh((unsigned char*)msg->data);
 					break;
 				case PTP_CHDK_TYPE_STRING:
+					if (tablelen) {
+						GP_LOG_D("string of %u bytes", msg->size);
+						C_MEM (*table = realloc(*table, *tablelen + msg->size + 1));
+						memcpy(*table + *tablelen, msg->data, msg->size + 1);
+						*tablelen += msg->size;
+						break;
+					}
 					GP_LOG_D("string %s", msg->data);
 					if (*table) {
 						C_MEM (*table = realloc(*table,strlen(*table)+strlen(msg->data)+1));
@@ -158,6 +169,14 @@ chdk_generic_script_run (
 	if (xint != -1)
 		GP_LOG_E("a int return was unexpected, returned value: %d", xint);
 	return ret;
+}
+
+static int
+chdk_generic_script_run (
+	PTPParams *params, const char *luascript,
+	char **table, int *retint, GPContext *context
+) {
+	return chdk_script_run_sized (params, luascript, table, NULL, retint, context);
 }
 
 
@@ -363,6 +382,84 @@ chdk_delete_file_func (CameraFilesystem *fs, const char *folder,
 	return ret;
 }
 
+/* The small picture of a file is the thumbnail its EXIF block carries.
+ * The script on the camera reads only the start of the file and returns
+ * that thumbnail, so the whole picture does not cross USB. */
+static const char chdk_exif_thumbnail_lua[] =
+"local f=io.open('A%s/%s','rb')\n"
+"if not f then return end\n"
+"local function u16(s,p,le)\n"
+"	local b1,b2=s:byte(p,p+1)\n"
+"	if le then return b1+b2*256 end\n"
+"	return b1*256+b2\n"
+"end\n"
+"local function u32(s,p,le)\n"
+"	if le then return u16(s,p,le)+u16(s,p+2,le)*65536 end\n"
+"	return u16(s,p,le)*65536+u16(s,p+2,le)\n"
+"end\n"
+"local function app1()\n"
+"	if f:read(2)~='\\255\\216' then return end\n"
+"	for _=1,16 do\n"
+"		local hdr=f:read(4)\n"
+"		if not hdr or #hdr<4 or hdr:byte(1)~=255 then return end\n"
+"		local seg=f:read(u16(hdr,3)-2)\n"
+"		if not seg then return end\n"
+"		if hdr:byte(2)==225 and seg:sub(1,6)=='Exif\\0\\0' then return seg end\n"
+"		if hdr:byte(2)==218 then return end\n"
+"	end\n"
+"end\n"
+"local function tag(s,t,ifd,le,want)\n"
+"	local n=u16(s,t+ifd,le)\n"
+"	for i=0,n-1 do\n"
+"		local e=t+ifd+2+i*12\n"
+"		if u16(s,e,le)==want then return u32(s,e+8,le) end\n"
+"	end\n"
+"end\n"
+"local function thumb(seg)\n"
+"	local t=7\n"
+"	local le=seg:sub(t,t+1)=='II'\n"
+"	local ifd0=u32(seg,t+4,le)\n"
+"	local ifd1=u32(seg,t+ifd0+2+u16(seg,t+ifd0,le)*12,le)\n"
+"	if ifd1==0 then return end\n"
+"	local off=tag(seg,t,ifd1,le,513)\n"
+"	local len=tag(seg,t,ifd1,le,514)\n"
+"	if not off or not len or off+len>#seg-6 then return end\n"
+"	return seg:sub(t+off,t+off+len-1)\n"
+"end\n"
+"local found,seg=pcall(app1)\n"
+"f:close()\n"
+"if not found or not seg then return end\n"
+"local ok,jpeg=pcall(thumb,seg)\n"
+"if ok then return jpeg end\n";
+
+static int
+chdk_get_preview (PTPParams *params, const char *folder, const char *filename,
+		CameraFile *file, GPContext *context)
+{
+	char		*lua, *thumbnail = NULL;
+	unsigned int	thumbnaillen = 0;
+	int		ret;
+
+	C_MEM (lua = aprintf (chdk_exif_thumbnail_lua, folder, filename));
+	ret = chdk_script_run_sized (params, lua, &thumbnail, &thumbnaillen, NULL, context);
+	free (lua);
+	if (ret != GP_OK) {
+		free (thumbnail);
+		return ret;
+	}
+	if (thumbnaillen < 2 || (unsigned char)thumbnail[0] != 0xff || (unsigned char)thumbnail[1] != 0xd8) {
+		GP_LOG_D ("no EXIF thumbnail in %s/%s", folder, filename);
+		free (thumbnail);
+		return GP_ERROR_NOT_SUPPORTED;
+	}
+	ret = gp_file_set_data_and_size (file, thumbnail, thumbnaillen);
+	if (ret != GP_OK) {
+		free (thumbnail);
+		return ret;
+	}
+	return gp_file_set_mime_type (file, GP_MIME_JPEG);
+}
+
 static int
 chdk_get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 		CameraFileType type, CameraFile *file, void *data,
@@ -373,6 +470,9 @@ chdk_get_file_func (CameraFilesystem *fs, const char *folder, const char *filena
 	uint16_t		ret;
 	PTPDataHandler		handler;
 	char 			*fn;
+
+	if (type == GP_FILE_TYPE_PREVIEW)
+		return chdk_get_preview (params, folder, filename, file, context);
 
 	fn = malloc(1+strlen(folder)+1+strlen(filename)+1);
 	sprintf(fn,"A%s/%s",folder,filename);
@@ -1133,7 +1233,13 @@ chdk_camera_capture (Camera *camera, CameraCaptureType type, CameraFilePath *pat
 		ret = GP_ERROR;
 	}
 	free (table);
-	return ret;
+	if (ret != GP_OK)
+		return ret;
+	/* Tell the filesystem about the new file, as the other capture
+	 * paths do. Without this a folder already listed in this session
+	 * does not know the new file, and reading it fails with
+	 * GP_ERROR_FILE_NOT_FOUND until the camera is closed and opened. */
+	return gp_filesystem_append (camera->fs, path->folder, path->name, context);
 }
 
 #ifdef HAVE_LIBJPEG
