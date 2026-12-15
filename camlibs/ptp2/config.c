@@ -1102,8 +1102,16 @@ _put_Range_UINT8(CONFIG_PUT_ARGS) {
 static int
 _get_Fuji_Totalcount(CONFIG_GET_ARGS) {
 	char buf[20];
+	uint32_t count = dpd->CurrentValue.u32;
 
-	sprintf(buf,"%d",dpd->CurrentValue.u32 >> 16);
+	/* Older Fuji bodies pack the shot count into the high 16 bits
+	 * of the u32 (low word always zero), newer bodies such as the
+	 * X-M5 and GFX100 II report it unshifted. Only shift when the
+	 * value looks packed. See
+	 * https://github.com/gphoto/libgphoto2/issues/1531 */
+	if ((count & 0xffff) == 0 && (count >> 16) != 0)
+		count >>= 16;
+	sprintf(buf,"%u",count);
 	gp_widget_new (GP_WIDGET_TEXT, _(menu->label), widget);
 	gp_widget_set_name (*widget, menu->name);
 	gp_widget_set_value (*widget, buf);
