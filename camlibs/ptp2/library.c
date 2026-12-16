@@ -3370,8 +3370,26 @@ camera_exit (Camera *camera, GPContext *context)
 			break;
 		}
 
-		if (camera->pl->checkevents)
-			ptp_check_event (params);
+		if (camera->pl->checkevents) {
+			/* The events are only logged here. ptp_check_event()
+			 * waits for one when none is pending (up to 2x150 ms
+			 * over USB), so just take the ones already received.
+			 * Keep ptp_check_event() where it does something else:
+			 * Nikon and older Canon fetch events with vendor
+			 * operations that also drain the camera's own queue,
+			 * Canon EOS has its own event queue and must not have
+			 * the interrupt pipe polled here (ptp_check_event()
+			 * returns at once for it, ptp_check_event_queue() would
+			 * read the pipe), and Olympus XML wrapping decodes its
+			 * events in its own event_check. */
+			if (	(params->deviceinfo.VendorExtensionID == PTP_VENDOR_NIKON) ||
+				(params->deviceinfo.VendorExtensionID == PTP_VENDOR_CANON) ||
+				(params->device_flags & DEVICE_FLAG_OLYMPUS_XML_WRAPPED)
+			)
+				ptp_check_event (params);
+			else
+				ptp_check_event_queue (params);
+		}
 		while (ptp_get_one_event (params, &event))
 			GP_LOG_D ("missed ptp event 0x%x (param1=%x)", event.Code, event.Param1);
 
