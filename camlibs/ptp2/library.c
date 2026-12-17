@@ -3676,7 +3676,7 @@ camera_capture_stream_preview (Camera *camera, CameraFile *file, GPContext *cont
 #define PTP_CANON_EOS_LV_SEG_AFFRAME		8
 
 /* Cache the values the config getters return from such a record. */
-static void
+static int
 canon_eos_cache_lv_record (PTPParams *params, unsigned char *xdata, uint32_t len, uint32_t type)
 {
 	switch (type) {
@@ -3686,18 +3686,36 @@ canon_eos_cache_lv_record (PTPParams *params, unsigned char *xdata, uint32_t len
 			params->eos_zoompos_y = dtoh32a(xdata+12);
 		}
 		break;
-	case PTP_CANON_EOS_LV_SEG_AFFRAME:
-		/* uint32 count, then per frame two uint32 (meaning unknown)
-		 * and x,y (top left),width,height (uint32 each). Only the
-		 * first frame is kept. */
-		if (len >= 36 && dtoh32a(xdata+8) >= 1) {
-			params->eos_afframe_x = dtoh32a(xdata+20);
-			params->eos_afframe_y = dtoh32a(xdata+24);
-			params->eos_afframe_w = dtoh32a(xdata+28);
-			params->eos_afframe_h = dtoh32a(xdata+32);
+	case PTP_CANON_EOS_LV_SEG_AFFRAME: {
+		/* uint32 count, then per frame state, kind and x,y (top
+		 * left),width,height (uint32 each), see PTPCanonEOSAFFrame. */
+		uint32_t	count, i;
+
+		if (len < 12)
+			break;
+		count = dtoh32a(xdata+8);
+		if (count > (len - 12) / 24)
+			count = (len - 12) / 24;
+		params->eos_afframes.len = 0;
+		if (!count)
+			break;
+		array_extend_capacity (&params->eos_afframes, count);
+		for (i = 0; i < count; i++) {
+			unsigned char		*f = xdata + 12 + 24 * i;
+			PTPCanonEOSAFFrame	*frame = &params->eos_afframes.val[i];
+
+			frame->state = dtoh32a(f);
+			frame->kind  = dtoh32a(f+4);
+			frame->x     = dtoh32a(f+8);
+			frame->y     = dtoh32a(f+12);
+			frame->w     = dtoh32a(f+16);
+			frame->h     = dtoh32a(f+20);
 		}
+		params->eos_afframes.len = count;
 		break;
 	}
+	}
+	return GP_OK;
 }
 
 static int
@@ -3814,9 +3832,8 @@ camera_capture_preview (Camera *camera, CameraFile *file, GPContext *context)
 
 				xdata = data;
 				GP_LOG_D ("total size: len=%d", size);
-				/* Only a reply with a type-8 record has an AF frame. */
-				params->eos_afframe_x = params->eos_afframe_y = 0;
-				params->eos_afframe_w = params->eos_afframe_h = 0;
+				/* Only a reply with a type-8 record has AF frames. */
+				params->eos_afframes.len = 0;
 				while ((xdata-data) < size) {
 					uint32_t	len  = dtoh32a(xdata);
 					uint32_t	type = dtoh32a(xdata+4);
