@@ -4127,6 +4127,14 @@ ignoreerror:
 		}
 
 		if(!params->inliveview) {
+			/* Like InitiateCapture, the X-S10 rejects InitiateOpenCapture
+			 * (DeviceBusy) unless PriorityMode was set to 2 first. */
+			if (params->deviceinfo.Model && strstr (params->deviceinfo.Model, "X-S10")) {
+				PTPPropValue	propval;
+
+				propval.u16 = 0x0002;
+				LOG_ON_PTP_E (ptp_setdevicepropvalue (params, PTP_DPC_FUJI_PriorityMode, &propval, PTP_DTC_UINT16));
+			}
 			tries = 5;
 			ret = PTP_RC_OK;
 			while (tries--) {
