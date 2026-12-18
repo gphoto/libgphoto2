@@ -5818,8 +5818,11 @@ downloadfile:
  * Sequence observed through Windows WPD traces, see
  * https://github.com/hexonMD/om5-usb-tether */
 /* Capture waits until no new object handle has appeared for this long,
- * so that all files of a RAW+JPEG pair (or bracket) are collected. */
-#define OM5_CAPTURE_QUIET_MS	3000
+ * so that all files of a RAW+JPEG pair (or bracket) are collected.
+ * 1 second covers the inter-file gap on fast cards; the timer is reset
+ * by every newly sighted handle, so it only runs after the last file
+ * was last seen. Slow cards or long bracket gaps may need more. */
+#define OM5_CAPTURE_QUIET_MS	1000
 static int
 is_om5_remote (Camera *camera)
 {
