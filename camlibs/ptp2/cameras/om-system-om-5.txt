@@ -1,0 +1,52 @@
+Camera summary:
+Manufacturer: OMSYSTEM
+Model: OM-5
+  Version: 1.00
+  Serial Number: BJOAxxxxx
+Vendor Extension ID: 0xfffd (1.0)
+Vendor Extension Description: 
+
+Capture Formats: MS Wave Unknown(b980) Defined Type JPEG Unknown(b101)
+Display Formats: Undefined Type, Association/Directory, DPOF, MS Wave, Unknown(b980), Defined Type, JPEG, Unknown(b101)
+
+Device Capabilities:
+	File Download, File Deletion, No File Upload
+	No Image Capture, No Open Capture, Olympus OM-D Capture
+
+Storage Devices Summary:
+	Slot 1 Remaining Movie Time: 02:00:12
+
+Device Property Summary:
+Battery Level             (5001 ro u8 ): Range [1 - 100, step 1] value: 100% (100)
+Date & Time               (5011 rw str): '20261218T152747'
+Device Icon               (d405 ro [u8 ]): a[82944] 0,0,1,0,5,0,0,0,0,0,1,0,32,0,131,253,0,0,86,0,0,0,48,48,0,0,1,0,32,0,168,37,0,0,217,253,0,0,32,32,0,0,1,0,32,0,168,16,0,0,129,35,1,0,24,24,0,0,1,0,32,0,136,9, ...
+Session Initiator Info    (d406 rw str): 'Windows/6.0.5330.0 MTPClassDriver/6.0.5330.0'
+Perceived Device Type     (d407 ro u32): 1
+Aperture                  (d002 rw u16): Enumeration [10,11,12,14,16,18,20,22,25,28,32,35,40,45,50,56,63,71,80,90,100,110,130,140,160,180,200,220,250,290,320,360,400,450,510,570,640,720,810,910] value: 32
+Focus Mode                (d003 rw u16): Enumeration [32769,32773,1,32774,32772,32776] value: S-AF+MF (32769)
+Exposure Program          (d006 ro u16): Enumeration [1,2,3,4,5,6,8,11,12] value: 4
+Exposure Compensation     (d008 rw u16): Enumeration [60536,60836,61236,61536,61836,62236,62536,62836,63236,63536,63836,64236,64536,64836,65236,0,300,700,1000,1300,1700,2000,2300,2700,3000,3300,3700,4000,4300,4700,5000] value: 64236
+Shutter Speed             (d01c rw u32): Enumeration [39321610,32768010,26214410,19660810,16384010,13107210,9830410,8519690,6553610,5242890,3932170,3276810,2621450,2097162,1638410,1310730,1048586,851978,655370,655373,655376,655380,655385,65539,65540,65541,65542,65544,65546,65549,65551,65556,65561,65566,65576,65586,65596,65616,65636,65661,65696,65736,65786,65856,65936,66036,66176,66336,66536,66786,67136,67536,68036,68736,69536,70536,71936,73536] value: 65549
+White Balance             (d01e rw u16): Enumeration [1,2,3,4,5,6,7,8,9,10,11,12,13] value: 1
+Camera Control Mode       (d052 rw u16): Enumeration [1,2] value: 1
+Card Slot 1 Remaining Movie Time (d059 ro u32): Range [0 - 4294967295, step 1] value: 7212
+Camera State              (d061 ro u16): Enumeration [1,2] value: Ready (1)
+Shutter Half Press        (d062 ro u16): Enumeration [1,2] value: Released (2)
+Live View Mode            (d06d rw u32): Enumeration [0,83887040] value: 0
+Live View Mode Setting    (d078 rw u16): Enumeration [1] value: 1
+Movie Recording State     (d079 ro u16): Enumeration [1,2] value: Stopped (2)
+Minimum F-Number          (d07f ro u16): Enumeration [18] value: f/1.8 (18)
+Maximum F-Number          (d080 ro u16): Enumeration [220] value: f/22 (220)
+Lens Focus Limiter Mode   (d085 ro u16): Enumeration [1,2] value: 2
+Shutter Speed Short Limit (d086 ro u32): Enumeration [73536] value: 1/8000 s (73536)
+Shutter Speed Long Limit  (d087 ro u32): Enumeration [39321610] value: 60 s (39321610)
+Movie Exposure Mode       (d08c rw u16): Enumeration [1,2,3,4] value: 1
+Movie Focus Mode          (d0c5 rw u16): Enumeration [2,32770,1,32769,32771,32772] value: 32770
+Capture Target            (d0dc rw u16): Enumeration [2,1] value: SD Card (2)
+[Unknown Property]        (d134 ro u32): Range [0 - 4294967295, step 1] value: 4294967295
+[Unknown Property]        (d135 ro u32): Range [0 - 4294967295, step 1] value: 4294967295
+[Unknown Property]        (d136 ro u32): Range [0 - 4294967295, step 1] value: 4294967295
+[Unknown Property]        (d137 ro u32): Range [0 - 4294967295, step 1] value: 4294967295
+ISO Speed                 (d1c0 rw u32): Enumeration [4294967295,64,100,200,250,320,400,500,640,800,1000,1250,1600,2000,2500,3200,4000,5000,6400,8000,10000,12800,16000,20000,25600] value: 4294967295
+[Unknown Property]        (d1ce ro u16): Enumeration [256] value: 256
+
