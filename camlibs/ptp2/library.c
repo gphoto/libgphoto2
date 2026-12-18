@@ -1988,6 +1988,10 @@ static struct {
 	{"Olympus:OM-1MarkII",        0x33a2, 0x0136, PTP_CAP|PTP_CAP_PREVIEW},
 	/* doesn't support capture; USB ID reported in issue #949 */
 	{"OM System:OM-5",		  0x33a2, 0x012f, 0},
+	/* USB Remote mode, unlocked by editing the Wi-Fi settings backup
+	 * (MODE_PC_MTP -> MODE_PC_REMOTE) and restoring it to the body.
+	 * Shutter sequence from hexonMD/om5-usb-tether WPD traces. */
+	{"OM System:OM-5 (USB Remote)", 0x33a2, 0x0138, PTP_CAP},
 
 	/* IRC report */
 	{"Casio:EX-Z120",                 0x07cf, 0x1042, 0},
@@ -5807,6 +5811,104 @@ downloadfile:
 	return GP_ERROR;
 }
 
+/* The original OM-5 in USB Remote mode (USB ID 33a2:0138) presents the
+ * Olympus OMD vendor extension but does not follow the OM-D shutter
+ * sequence: it has separate press and release phases, and a failed
+ * transaction can follow a successful shutter action. Never retry a press.
+ * Sequence observed through Windows WPD traces, see
+ * https://github.com/hexonMD/om5-usb-tether */
+static int
+is_om5_remote (Camera *camera)
+{
+	CameraAbilities a;
+	PTPParams *params = &camera->pl->params;
+	return gp_camera_get_abilities (camera, &a) == GP_OK &&
+		a.usb_vendor == 0x33a2 && a.usb_product == 0x0138 &&
+		params->deviceinfo.Model && !strcmp (params->deviceinfo.Model, "OM-5") &&
+		ptp_operation_issupported (params, PTP_OC_OLYMPUS_OMD_Capture);
+}
+
+static uint16_t
+om5_release_once (PTPParams *params)
+{
+	uint16_t rc, up, off;
+	rc = ptp_generic_no_data (params, PTP_OC_OLYMPUS_OMD_Capture, 1, 1);
+	if (rc == PTP_RC_OK) {
+		usleep (600000);
+		rc = ptp_generic_no_data (params, PTP_OC_OLYMPUS_OMD_Capture, 1, 2);
+		usleep (120000);
+	}
+	up = ptp_generic_no_data (params, PTP_OC_OLYMPUS_OMD_Capture, 1, 4);
+	off = ptp_generic_no_data (params, PTP_OC_OLYMPUS_OMD_Capture, 1, 5);
+	if (rc != PTP_RC_OK) return rc;
+	return up == PTP_RC_OK ? off : up;
+}
+
+static int
+om5_handle_order (const void *a, const void *b)
+{
+	uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
+	return (x > y) - (x < y);
+}
+
+static int
+om5_capture_image (Camera *camera, CameraFilePath *path, GPContext *context)
+{
+	PTPParams *params = &camera->pl->params;
+	PTPObjectHandles before = {0}, now = {0};
+	PTPPropValue original, sd = {0}, actual;
+	struct timeval start;
+	int rc = GP_ERROR_TIMEOUT, delay = 0;
+	uint16_t ptprc;
+	sd.u16 = 2;
+	ptprc = ptp_getdevicepropvalue (params, PTP_DPC_OLYMPUS_CaptureTarget, &original, PTP_DTC_UINT16);
+	if (ptprc != PTP_RC_OK) return translate_ptp_result (ptprc);
+	if (original.u16 != sd.u16) {
+		ptprc = ptp_setdevicepropvalue (params, PTP_DPC_OLYMPUS_CaptureTarget, &sd, PTP_DTC_UINT16);
+		if (ptprc != PTP_RC_OK) goto done;
+		ptprc = ptp_getdevicepropvalue (params, PTP_DPC_OLYMPUS_CaptureTarget, &actual, PTP_DTC_UINT16);
+		if (ptprc != PTP_RC_OK) goto done;
+		if (actual.u16 != sd.u16) { rc = GP_ERROR_CAMERA_BUSY; goto done; }
+	}
+	ptprc = ptp_getobjecthandles (params, PTP_HANDLER_SPECIAL, 0, 0, &before);
+	if (ptprc != PTP_RC_OK) goto done;
+	if (before.len) qsort (before.val, before.len, sizeof (uint32_t), om5_handle_order);
+	GP_LOG_D ("OM-5 remote capture: %u objects on card before shutter", before.len);
+	ptprc = om5_release_once (params);
+	if (ptprc != PTP_RC_OK) goto done;
+	start = time_now ();
+	do {
+		unsigned int i;
+		if (gp_context_cancel (context) == GP_CONTEXT_FEEDBACK_CANCEL) { rc = GP_ERROR_CANCEL; break; }
+		ptprc = ptp_getobjecthandles (params, PTP_HANDLER_SPECIAL, 0, 0, &now);
+		if (ptprc != PTP_RC_OK && ptprc != PTP_RC_DeviceBusy) goto done;
+		for (i = 0; ptprc == PTP_RC_OK && i < now.len; i++) {
+			uint32_t handle = now.val[i];
+			PTPObject *object;
+			uint16_t info;
+			if (before.len && bsearch (&handle, before.val, before.len, sizeof (handle), om5_handle_order))
+				continue;
+			info = ptp_object_want (params, handle, PTPOBJECT_OBJECTINFO_LOADED, &object);
+			if (info == PTP_RC_DeviceBusy || info == PTP_RC_InvalidObjectHandle) continue;
+			if (info != PTP_RC_OK) { ptprc = info; goto done; }
+			/* Skip directories and files still being written. */
+			if (object->oi.ObjectFormat == PTP_OFC_Association || !object->oi.ObjectSize) continue;
+			rc = add_object_to_fs_and_path (camera, handle, path, context);
+			goto done;
+		}
+		free_array (&now);
+		ptprc = PTP_RC_OK;
+	} while (waiting_for_timeout (&delay, start, 65000));
+done:
+	free_array (&now);
+	free_array (&before);
+	if (original.u16 != sd.u16) {
+		uint16_t restore = ptp_setdevicepropvalue (params, PTP_DPC_OLYMPUS_CaptureTarget, &original, PTP_DTC_UINT16);
+		if (restore != PTP_RC_OK && ptprc == PTP_RC_OK) ptprc = restore;
+	}
+	return ptprc == PTP_RC_OK ? rc : translate_ptp_result (ptprc);
+}
+
 static int
 camera_olympus_omd_capture (Camera *camera, CameraCaptureType type, CameraFilePath *path, GPContext *context)
 {
@@ -6038,6 +6140,11 @@ camera_capture (Camera *camera, CameraCaptureType type, CameraFilePath *path,
 			 return ret;
 		/* for CARD capture and unsupported combinations, fall through */
 	}
+
+	/* The OM-5 in USB Remote mode speaks the Olympus OMD vendor extension
+	 * but needs its own press/release shutter sequence and handle polling. */
+	if (is_om5_remote (camera))
+		return om5_capture_image (camera, path, context);
 
 	if (params->deviceinfo.VendorExtensionID == PTP_VENDOR_GP_OLYMPUS_OMD)
 		return camera_olympus_omd_capture (camera, type, path, context);
@@ -6871,6 +6978,8 @@ camera_trigger_capture (Camera *camera, GPContext *context)
 	if (	(params->deviceinfo.VendorExtensionID == PTP_VENDOR_GP_OLYMPUS_OMD) &&
 		ptp_operation_issupported(params, PTP_OC_OLYMPUS_OMD_Capture)
 	) {
+		if (is_om5_remote (camera))
+			return translate_ptp_result (om5_release_once (params));
 		C_PTP_REP(ptp_generic_no_data(params, PTP_OC_OLYMPUS_OMD_Capture, 1, 0x3));
 		C_PTP_REP(ptp_generic_no_data(params, PTP_OC_OLYMPUS_OMD_Capture, 1, 0x6));
 		return GP_OK;
