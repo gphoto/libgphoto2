@@ -5691,6 +5691,15 @@ camera_fuji_capture (Camera *camera, CameraCaptureType type, CameraFilePath *pat
 				GP_LOG_D ("new object 0x%08x is a directory, continuing", *phandle);
 				continue;
 			}
+			if (newobject && xs10) {
+				/* The X-S10 always deletes its oldest object, whatever handle
+				 * DeleteObject names. Return the oldest image and queue the
+				 * newer one, so that clients delete them in that order. */
+				event.Code = PTP_EC_ObjectAdded;
+				event.Param1 = *phandle;
+				ptp_add_event (params, &event);
+				continue;
+			}
 			if (newobject) {
 				/* we already got one image ... means a secondary image in RAW+JPG. Push this to the event queue. */
 				event.Code = PTP_EC_ObjectAdded;
