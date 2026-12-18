@@ -5817,6 +5817,9 @@ downloadfile:
  * transaction can follow a successful shutter action. Never retry a press.
  * Sequence observed through Windows WPD traces, see
  * https://github.com/hexonMD/om5-usb-tether */
+/* Capture waits until no new object handle has appeared for this long,
+ * so that all files of a RAW+JPEG pair (or bracket) are collected. */
+#define OM5_CAPTURE_QUIET_MS	3000
 static int
 is_om5_remote (Camera *camera)
 {
@@ -5857,8 +5860,8 @@ om5_capture_image (Camera *camera, CameraFilePath *path, GPContext *context)
 	PTPParams *params = &camera->pl->params;
 	PTPObjectHandles before = {0}, now = {0};
 	PTPPropValue original, sd = {0}, actual;
-	struct timeval start;
-	int rc = GP_ERROR_TIMEOUT, delay = 0;
+	struct timeval start, last_activity;
+	int rc = GP_ERROR_TIMEOUT, delay = 0, found = 0;
 	uint16_t ptprc;
 	sd.u16 = 2;
 	ptprc = ptp_getdevicepropvalue (params, PTP_DPC_OLYMPUS_CaptureTarget, &original, PTP_DTC_UINT16);
@@ -5877,9 +5880,13 @@ om5_capture_image (Camera *camera, CameraFilePath *path, GPContext *context)
 	ptprc = om5_release_once (params);
 	if (ptprc != PTP_RC_OK) goto done;
 	start = time_now ();
+	last_activity = start;
 	do {
 		unsigned int i;
-		if (gp_context_cancel (context) == GP_CONTEXT_FEEDBACK_CANCEL) { rc = GP_ERROR_CANCEL; break; }
+		if (gp_context_cancel (context) == GP_CONTEXT_FEEDBACK_CANCEL) {
+			if (!found) rc = GP_ERROR_CANCEL;
+			break;
+		}
 		ptprc = ptp_getobjecthandles (params, PTP_HANDLER_SPECIAL, 0, 0, &now);
 		if (ptprc != PTP_RC_OK && ptprc != PTP_RC_DeviceBusy) goto done;
 		for (i = 0; ptprc == PTP_RC_OK && i < now.len; i++) {
@@ -5888,17 +5895,49 @@ om5_capture_image (Camera *camera, CameraFilePath *path, GPContext *context)
 			uint16_t info;
 			if (before.len && bsearch (&handle, before.val, before.len, sizeof (handle), om5_handle_order))
 				continue;
+			/* A new or still-writing object: keep the quiet timer running
+			 * so that every file of a RAW+JPEG pair is awaited. */
+			last_activity = time_now ();
 			info = ptp_object_want (params, handle, PTPOBJECT_OBJECTINFO_LOADED, &object);
-			if (info == PTP_RC_DeviceBusy || info == PTP_RC_InvalidObjectHandle) continue;
+			if (info == PTP_RC_DeviceBusy || info == PTP_RC_InvalidObjectHandle)
+				continue; /* still being written, retry on the next poll */
 			if (info != PTP_RC_OK) { ptprc = info; goto done; }
-			/* Skip directories and files still being written. */
-			if (object->oi.ObjectFormat == PTP_OFC_Association || !object->oi.ObjectSize) continue;
-			rc = add_object_to_fs_and_path (camera, handle, path, context);
-			goto done;
+			if (object->oi.ObjectFormat == PTP_OFC_Association) {
+				/* Directory: remember it so it cannot reset the quiet
+				 * timer on every poll. */
+				array_push_back (&before, handle);
+				qsort (before.val, before.len, sizeof (uint32_t), om5_handle_order);
+				continue;
+			}
+			if (!object->oi.ObjectSize)
+				continue; /* still being written, retry on the next poll */
+			if (!found) {
+				/* gp_camera_capture returns a single path: report the
+				 * first finished object (usually the JPEG). */
+				rc = add_object_to_fs_and_path (camera, handle, path, context);
+				if (rc != GP_OK) goto done;
+			} else {
+				/* Register the additional files (e.g. the ORF of a
+				 * RAW+JPEG pair) in the filesystem so frontends can
+				 * resolve them from the camera's ObjectAdded events. */
+				CameraFilePath extra;
+				int xrc = add_object_to_fs_and_path (camera, handle, &extra, context);
+				if (xrc != GP_OK)
+					GP_LOG_E ("OM-5: could not register extra captured object 0x%08x", handle);
+				else
+					GP_LOG_D ("OM-5: registered extra captured file %s/%s", extra.folder, extra.name);
+			}
+			array_push_back (&before, handle);
+			qsort (before.val, before.len, sizeof (uint32_t), om5_handle_order);
+			found++;
+			GP_LOG_D ("OM-5 remote capture: %d new object(s) registered", found);
 		}
 		free_array (&now);
 		ptprc = PTP_RC_OK;
-	} while (waiting_for_timeout (&delay, start, 65000));
+		if (found && time_since (start) >= 65000)
+			break; /* overall cap: keep what we have */
+	} while (waiting_for_timeout (&delay, found ? last_activity : start,
+					found ? OM5_CAPTURE_QUIET_MS : 65000));
 done:
 	free_array (&now);
 	free_array (&before);
