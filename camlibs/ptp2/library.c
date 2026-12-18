@@ -7454,8 +7454,12 @@ sonyout:
 		*eventtype = GP_EVENT_TIMEOUT;
 		return GP_OK;
 	}
+	/* The X-S10 reports no DeviceProps in USB tether mode, but needs this
+	 * path too: it does not send ObjectAdded for the second image of a
+	 * RAW+JPEG capture. */
 	if (	(params->deviceinfo.VendorExtensionID == PTP_VENDOR_FUJI) &&
-		ptp_property_issupported(params, PTP_DPC_FUJI_CurrentState)
+		(ptp_property_issupported(params, PTP_DPC_FUJI_CurrentState) ||
+		 (params->deviceinfo.Model && strstr (params->deviceinfo.Model, "X-S10")))
 	) {
 		PTPPropValue propval;
 
