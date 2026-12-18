@@ -444,11 +444,23 @@ gp_port_usb_check_int (GPPort *port, char *bytes, int size, int timeout)
 
 	C_PARAMS (port && port->pl->dh && timeout >= 0);
 
-	/* 0 timeout is okish ... libusb 0.x it will do 1 poll though */
+	/* A 0 timeout is meant as "don't wait" (PTP_EVENT_CHECK_QUEUE).
+	 * libusb-compat passes it on to libusb-1.0, where 0 means no
+	 * timeout at all, so wait 1 ms instead. The endpoint is polled
+	 * only every bInterval, which can be longer, so an event may be
+	 * left for a later check. */
+	if (!timeout)
+		timeout = 1;
+	/* clear errno, so a stale value cannot turn an I/O error into a
+	 * timeout below */
+	errno = 0;
 	ret = usb_interrupt_read(port->pl->dh, port->settings.usb.intep,
 			     bytes, size, timeout);
 	if (ret < 0) {
-		if ((errno == EAGAIN) || (errno == ETIMEDOUT))
+		/* libusb-0.1 returns -ETIMEDOUT without always setting
+		 * errno, so look at the return value too. */
+		if ((ret == -EAGAIN) || (ret == -ETIMEDOUT) ||
+		    (errno == EAGAIN) || (errno == ETIMEDOUT))
 			return GP_ERROR_TIMEOUT;
 		return GP_ERROR_IO_READ;
 	}
