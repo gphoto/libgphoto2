@@ -4145,6 +4145,14 @@ ignoreerror:
 		}
 
 		if(!params->inliveview) {
+			/* Like InitiateCapture, the X-S10 rejects InitiateOpenCapture
+			 * (DeviceBusy) unless PriorityMode was set to 2 first. */
+			if (params->deviceinfo.Model && strstr (params->deviceinfo.Model, "X-S10")) {
+				PTPPropValue	propval;
+
+				propval.u16 = 0x0002;
+				LOG_ON_PTP_E (ptp_setdevicepropvalue (params, PTP_DPC_FUJI_PriorityMode, &propval, PTP_DTC_UINT16));
+			}
 			tries = 5;
 			ret = PTP_RC_OK;
 			while (tries--) {
@@ -5528,6 +5536,7 @@ camera_fuji_capture (Camera *camera, CameraCaptureType type, CameraFilePath *pat
 	struct timeval		event_start;
 	int			back_off_wait = 0;
 	unsigned int		waittime = 35*1000;
+	int			xs10;
 
 	GP_LOG_D ("camera_fuji_capture");
 
@@ -5537,7 +5546,11 @@ camera_fuji_capture (Camera *camera, CameraCaptureType type, CameraFilePath *pat
 		C_PTP (ptp_terminateopencapture (params,params->opencapture_transid));
 	}
 
-	if (have_prop(camera, params->deviceinfo.VendorExtensionID, PTP_DPC_FUJI_PriorityMode)) {
+	/* The X-S10 does not list PriorityMode in its DeviceProps in USB tether
+	 * mode, but accepts the write; InitiateCapture is rejected with
+	 * GeneralError unless PriorityMode was set to 2 first. */
+	xs10 = params->deviceinfo.Model && strstr (params->deviceinfo.Model, "X-S10");
+	if (xs10 || have_prop(camera, params->deviceinfo.VendorExtensionID, PTP_DPC_FUJI_PriorityMode)) {
 		propval.u16 = 0x0002;
 		LOG_ON_PTP_E (ptp_setdevicepropvalue (params, PTP_DPC_FUJI_PriorityMode, &propval, PTP_DTC_UINT16));
 	}
@@ -5702,6 +5715,15 @@ camera_fuji_capture (Camera *camera, CameraCaptureType type, CameraFilePath *pat
 			/* A directory was added, like initial DCIM/100NIKON or so. */
 			if (ob->oi.ObjectFormat == PTP_OFC_Association) {
 				GP_LOG_D ("new object 0x%08x is a directory, continuing", *phandle);
+				continue;
+			}
+			if (newobject && xs10) {
+				/* The X-S10 always deletes its oldest object, whatever handle
+				 * DeleteObject names. Return the oldest image and queue the
+				 * newer one, so that clients delete them in that order. */
+				event.Code = PTP_EC_ObjectAdded;
+				event.Param1 = *phandle;
+				ptp_add_event (params, &event);
 				continue;
 			}
 			if (newobject) {
@@ -7467,8 +7489,12 @@ sonyout:
 		*eventtype = GP_EVENT_TIMEOUT;
 		return GP_OK;
 	}
+	/* The X-S10 reports no DeviceProps in USB tether mode, but needs this
+	 * path too: it does not send ObjectAdded for the second image of a
+	 * RAW+JPEG capture. */
 	if (	(params->deviceinfo.VendorExtensionID == PTP_VENDOR_FUJI) &&
-		ptp_property_issupported(params, PTP_DPC_FUJI_CurrentState)
+		(ptp_property_issupported(params, PTP_DPC_FUJI_CurrentState) ||
+		 (params->deviceinfo.Model && strstr (params->deviceinfo.Model, "X-S10")))
 	) {
 		PTPPropValue propval;
 
