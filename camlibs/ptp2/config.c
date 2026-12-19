@@ -10879,6 +10879,36 @@ _put_Sony_FocusMagnifyProp(CONFIG_PUT_ARGS)
 	return GP_OK;
 }
 
+/* Save/Load Zoom and Focus Position: the value is the preset slot. These are
+ * camera controls: the generic property setter (SDIO_SetExtDevicePropValue) is
+ * accepted but ignored (seen on ILCE-7CM2), so send SDIO_ControlDevice. */
+static int
+_get_Sony_ZoomFocusPreset(CONFIG_GET_ARGS) {
+	float val = 0.0;
+
+	gp_widget_new (GP_WIDGET_RANGE, _(menu->label), widget);
+	gp_widget_set_name (*widget, menu->name);
+	gp_widget_set_range (*widget, 0.0, 255.0, 1.0);
+	gp_widget_set_value (*widget, &val); /* nothing to read back: 0 = no action */
+	return GP_OK;
+}
+
+static int
+_put_Sony_ZoomFocusPreset(CONFIG_PUT_ARGS)
+{
+	PTPParams *params = &(camera->pl->params);
+	float val;
+	PTPPropValue xpropval;
+
+	CR (gp_widget_get_value (widget, &val));
+	if (val < 1.0 || val > 255.0)
+		return GP_ERROR_BAD_PARAMETERS;
+	xpropval.u8 = (uint8_t)val;
+	C_PTP (ptp_sony_setdevicecontrolvalueb (params, dpd->DevicePropCode, &xpropval, PTP_DTC_UINT8));
+	*alreadyset = 1;
+	return GP_OK;
+}
+
 static int
 _get_Sony_FocusMagnifySetting(CONFIG_GET_ARGS) {
 	char buffer[1024];
@@ -12871,6 +12901,8 @@ static struct submenu camera_actions_menu[] = {
 	{ N_("Focus Magnify Right"),            "focusmagnifyright",PTP_DPC_SONY_RemoteKeyRight,PTP_VENDOR_SONY, PTP_DTC_UINT16,_get_Sony_FocusMagnifyProp,     _put_Sony_FocusMagnifyProp },
 	{ N_("Focus Magnifier"),                "focusmagnifier",   PTP_DPC_SONY_FocusMagnifierSetting,PTP_VENDOR_SONY, PTP_DTC_UINT64,_get_Sony_FocusMagnifySetting, _put_Sony_FocusMagnifySetting },
 	{ N_("Spot Focus Area"),                "spotfocusarea",    PTP_DPC_SONY_AFAreaPosition,PTP_VENDOR_SONY,PTP_DTC_UINT32, _get_Sony_SpotFocusArea,        _put_Sony_SpotFocusArea },
+	{ N_("Save Zoom and Focus Position"),   "savezoomfocusposition", PTP_DPC_SONY_SaveZoomAndFocusPosition, PTP_VENDOR_SONY, PTP_DTC_UINT8, _get_Sony_ZoomFocusPreset, _put_Sony_ZoomFocusPreset },
+	{ N_("Load Zoom and Focus Position"),   "loadzoomfocusposition", PTP_DPC_SONY_LoadZoomAndFocusPosition, PTP_VENDOR_SONY, PTP_DTC_UINT8, _get_Sony_ZoomFocusPreset, _put_Sony_ZoomFocusPreset },
 	{ N_("Canon Disable Mode Dial"),        "disablemodedial",  0,  PTP_VENDOR_CANON,   PTP_OC_CANON_SetModeDialDisable,    _get_Canon_SetModeDialDisable,  _put_Canon_SetModeDialDisable },
 	{ N_("PTP Opcode"),                     "opcode",           0,  0,                  PTP_OC_GetDeviceInfo,               _get_Generic_OPCode,            _put_Generic_OPCode },
 	{ 0,0,0,0,0,0,0 },
