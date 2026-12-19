@@ -52,7 +52,8 @@
 static int ptp_inject_interrupt(vcamera*cam, int when, uint16_t code, int nparams, uint32_t param1, uint32_t transid);
 
 static uint32_t get_32bit_le(unsigned char *data) {
-	return	data[0]	| (data[1] << 8) | (data[2] << 16) | (data[3] << 24);
+	/* unsigned, as shifting a byte of 0x80 or more by 24 overflows an int */
+	return	data[0]	| (data[1] << 8) | (data[2] << 16) | ((uint32_t)data[3] << 24);
 }
 
 static uint16_t get_16bit_le(unsigned char *data) {
@@ -1825,30 +1826,47 @@ static int vcam_close(vcamera* cam) {
 		cam->fuzzpending = 0;
 	}
 #endif
+	/* Opening it again starts with no data, rather than freed buffers. */
 	free (cam->inbulk);
+	cam->inbulk = NULL;
+	cam->nrinbulk = 0;
 	free (cam->outbulk);
+	cam->outbulk = NULL;
+	cam->nroutbulk = 0;
 	return GP_OK;
 }
 
-static void
+/* Larger containers are taken for garbage, none of the handled ones gets near. */
+#define VCAM_MAX_CONTAINER_SIZE (64U * 1024 * 1024)
+
+/* Handles the first container written, returns whether there was a full one */
+static int
 vcam_process_output(vcamera *cam) {
 	ptpcontainer	ptp;
 	int		i, j;
 
 	if (cam->nroutbulk < 4)
-		return; /* wait for more data */
+		return 0; /* wait for more data */
 
 	ptp.size = get_32bit_le (cam->outbulk);
+	if (ptp.size > VCAM_MAX_CONTAINER_SIZE) {
+		/* rather than waiting for data that will never come */
+		gp_log (GP_LOG_ERROR, __FUNCTION__, "input size was %u, maximum is %u", (unsigned int)ptp.size, VCAM_MAX_CONTAINER_SIZE);
+		ptp_response (cam, PTP_RC_GeneralError, 0);
+		/* We can't tell where the next container starts, drop it all. */
+		cam->nroutbulk = 0;
+		return 0;
+	}
 	if (ptp.size > cam->nroutbulk)
-		return; /* wait for more data */
+		return 0; /* wait for more data */
 
 	if (ptp.size < 12) {	/* No ptp command can be less than 12 bytes */
 		/* not clear if normal cameras react like this */
 		gp_log (GP_LOG_ERROR, __FUNCTION__, "input size was %d, minimum is 12", ptp.size);
 		ptp_response (cam, PTP_RC_GeneralError, 0);
-		memmove (cam->outbulk, cam->outbulk+ptp.size, cam->nroutbulk-ptp.size);
-		cam->nroutbulk -= ptp.size;
-		return;
+		/* We can't tell where the next container starts, drop it all. */
+		cam->nroutbulk = 0;
+		return 0;
 	}
 	/* ptp:  4 byte size, 2 byte opcode, 2 byte type, 4 byte serial number */
 	ptp.type  = get_16bit_le (cam->outbulk+4);
@@ -1861,7 +1879,7 @@ vcam_process_output(vcamera *cam) {
 		ptp_response (cam, PTP_RC_GeneralError, 0);
 		memmove (cam->outbulk, cam->outbulk+ptp.size, cam->nroutbulk-ptp.size);
 		cam->nroutbulk -= ptp.size;
-		return;
+		return 1;
 	}
 	if ((ptp.code & 0x7000) != 0x1000) {
 		/* not clear if normal cameras react like this */
@@ -1869,7 +1887,7 @@ vcam_process_output(vcamera *cam) {
 		ptp_response (cam, PTP_RC_GeneralError, 0);
 		memmove (cam->outbulk, cam->outbulk+ptp.size, cam->nroutbulk-ptp.size);
 		cam->nroutbulk -= ptp.size;
-		return;
+		return 1;
 	}
 	if (ptp.type == 1) {
 		if ((ptp.size - 12) % 4) {
@@ -1878,7 +1896,7 @@ vcam_process_output(vcamera *cam) {
 			ptp_response (cam, PTP_RC_GeneralError, 0);
 			memmove (cam->outbulk, cam->outbulk+ptp.size, cam->nroutbulk-ptp.size);
 			cam->nroutbulk -= ptp.size;
-			return;
+			return 1;
 		}
 		if ((ptp.size - 12) / 4 >= 6) {
 			/* not clear if normal cameras react like this */
@@ -1886,14 +1904,12 @@ vcam_process_output(vcamera *cam) {
 			ptp_response (cam, PTP_RC_GeneralError, 0);
 			memmove (cam->outbulk, cam->outbulk+ptp.size, cam->nroutbulk-ptp.size);
 			cam->nroutbulk -= ptp.size;
-			return;
+			return 1;
 		}
 		ptp.nparams = (ptp.size - 12)/4;
 		for (i=0;i<ptp.nparams;i++)
 			ptp.params[i] = get_32bit_le (cam->outbulk+12+i*4);
 	}
-
-	cam->nroutbulk -= ptp.size;
 
 	/* call the opcode handler */
 	for (j=0;j<sizeof(ptp_functions)/sizeof(ptp_functions[0]);j++) {
@@ -1915,7 +1931,7 @@ vcam_process_output(vcamera *cam) {
 						funcs[i].write_data (cam, &cam->ptpcmd, cam->outbulk+12, ptp.size-12);
 					}
 				}
-				return;
+				goto consumed;
 			}
 		}
 	}
@@ -1926,6 +1942,11 @@ vcam_process_output(vcamera *cam) {
 #else
 	ptp_response (cam, PTP_RC_OK, 0);
 #endif
+consumed:
+	/* drop the container, keeping whatever was written after it */
+	memmove (cam->outbulk, cam->outbulk+ptp.size, cam->nroutbulk-ptp.size);
+	cam->nroutbulk -= ptp.size;
+	return 1;
 }
 
 static int
@@ -1954,7 +1975,7 @@ vcam_read(vcamera*cam, int ep, unsigned char *data, int bytes) {
 				if (hasread != 4)
 					return GP_ERROR_IO_READ;
 
-				toread = data[0] | (data[1]<<8) | (data[2]<<16) | (data[3]<<24);
+				toread = get_32bit_le (data);
 
 				if (toread > bytes) {
 					cam->fuzzpending = toread - bytes;
@@ -1998,16 +2019,22 @@ vcam_read(vcamera*cam, int ep, unsigned char *data, int bytes) {
 }
 
 static int vcam_write(vcamera*cam, int ep, const unsigned char *data, int bytes) {
+	unsigned char *outbulk;
+
 	/*gp_log_data("vusb", data, bytes, "data, vcam_write");*/
-	if (!cam->outbulk) {
-		cam->outbulk = malloc(bytes);
-	} else {
-		cam->outbulk = realloc(cam->outbulk,cam->nroutbulk + bytes);
-	}
+	if (bytes <= 0)	/* realloc to 0 bytes may free the buffer */
+		return bytes ? GP_ERROR_BAD_PARAMETERS : 0;
+	/* realloc of NULL is malloc */
+	outbulk = realloc(cam->outbulk,cam->nroutbulk + bytes);
+	if (!outbulk)
+		return GP_ERROR_NO_MEMORY;
+	cam->outbulk = outbulk;
 	memcpy(cam->outbulk + cam->nroutbulk, data, bytes);
 	cam->nroutbulk += bytes;
 
-	vcam_process_output(cam);
+	/* handle all the containers written so far */
+	while (vcam_process_output(cam))
+		;
 
 	return bytes;
 }
