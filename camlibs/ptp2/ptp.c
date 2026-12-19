@@ -1349,6 +1349,7 @@ ptp_olympus_exit_pc_mode (PTPParams* params)
 	PTPPropValue		propval;
 	PTPContainer		event;
 	struct timeval		start, now;
+	int			fast_reads = 0;
 
 	ptp_debug (params,"PTP: (Olympus Exit) leaving PC mode...");
 
@@ -1373,6 +1374,8 @@ ptp_olympus_exit_pc_mode (PTPParams* params)
 	 * events can precede completion by hundreds of milliseconds. Leave those
 	 * events queued and wait for control-off, not just the first event. */
 	for (;;) {
+		uint32_t queued = params->events.len;
+
 		CHECK_PTP_RC (ptp_check_event (params));
 		if (event_code) {
 			if (ptp_get_one_event_by_type (params, event_code, &event))
@@ -1388,6 +1391,15 @@ ptp_olympus_exit_pc_mode (PTPParams* params)
 		gettimeofday (&now, NULL);
 		if ((now.tv_sec - start.tv_sec) * 1000 + (now.tv_usec - start.tv_usec) / 1000 >= 3000)
 			break;
+		/* ptp_check_event() fetches one interrupt event per call. If one
+		 * arrived while waiting for control-off, more may already be
+		 * queued ahead of it, so fetch again at once instead of
+		 * sleeping, for up to 64 events: they stay queued, so a body
+		 * that never stops sending them must not fill the queue at USB
+		 * speed. Without a completion event the property is polled,
+		 * and that keeps the pause. */
+		if (event_code && params->events.len > queued && ++fast_reads <= 64)
+			continue;
 		usleep (100000);
 	}
 

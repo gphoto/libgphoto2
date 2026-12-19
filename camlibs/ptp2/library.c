@@ -5845,10 +5845,13 @@ camera_olympus_omd_capture (Camera *camera, CameraCaptureType type, CameraFilePa
 	usleep(100);
 
 	event_start = time_now();
-	do {
+	for (;;) {
+		int	got_event = 0;
+
 		C_PTP_REP (ptp_check_event (params));
 
 		while (ptp_get_one_event(params, &event)) {
+			got_event = 1;
 			/* OM-D C103 is an AF-frame notification, not an object handle. */
 			switch (event.Code) {
 			case PTP_EC_Olympus_ObjectAdded:
@@ -5873,7 +5876,23 @@ camera_olympus_omd_capture (Camera *camera, CameraCaptureType type, CameraFilePa
 				break;
 			}
 		}
-	}  while (waiting_for_timeout (&back_off_wait, event_start, 65000)); /* wait for 0.5 seconds after busy is no longer signaled */
+		/* ptp_check_event() fetches one interrupt event per call. The body
+		 * queues a burst of property and AF events before the object, so
+		 * fetch the next one at once instead of sleeping between them. */
+		if (got_event) {
+			back_off_wait = 0;
+#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
+			if (time_since (event_start) < 65000)
+				continue;
+#endif
+			/* Fuzzing builds read the events once and stop: there,
+			 * nothing waits or depends on the wall clock (see
+			 * waiting_for_timeout()), so runs are reproducible. */
+			break;
+		}
+		if (!waiting_for_timeout (&back_off_wait, event_start, 65000))
+			break;
+	}
 
 downloadfile:
 
