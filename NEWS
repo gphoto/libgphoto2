@@ -18,6 +18,13 @@ jl2005c:
 * CVE-2026-120452: Fixed a heap out-of-bounds read and write vulnerability in jl2005bcd_decompress()
 
 ptp2:
+* OM System OM-5: support the hidden "USB Remote" mode (USB ID
+  33a2:0138, unlocked by restoring a Wi-Fi settings backup with the
+  USB preference changed to Remote) with image capture and trigger
+  capture. The mode speaks the Olympus OMD vendor extension but needs
+  its own press/release shutter sequence; capture waits for all new
+  objects (e.g. both files of a RAW+JPEG pair) before returning.
+  Reference summary dump in camlibs/ptp2/cameras/om-system-om-5.txt.
 * live view: find the end of preview JPEGs by walking their segments, not
   at the first FF D9, which can occur inside the quantization table
   (Panasonic GH5 frames were cut to a 53-byte header)
