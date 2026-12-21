@@ -937,49 +937,43 @@ canon_serial_put_file (Camera *camera, CameraFile *file, const char *name, const
 		       GPContext *context)
 {
 	unsigned char *msg;
-	char buf[4096];
-	int offset = 0;
 	char offset2[4];
-	int block_len;
+	unsigned int block_len;
 	char block_len2[4];
-	unsigned int sent = 0;
-	int i, j = 0;
+	unsigned long int sent = 0;
+	int i, r;
 	unsigned int len;
 	unsigned long int size;
 	const char *data;
 	unsigned int id;
 
-	camera->pl->uploading = 1;
+	r = gp_file_get_data_and_size (file, &data, &size);
+	if (r < GP_OK)
+		return r;
+	if (size == 0) {
+		/* nothing would be sent, so no file would get created */
+		gp_context_error (context, _("Cannot upload an empty file."));
+		return GP_ERROR_BAD_PARAMETERS;
+	}
 
-	gp_file_get_data_and_size (file, &data, &size);
+	camera->pl->uploading = 1;
 
 	id = gp_context_progress_start (context, size, _("Uploading file..."));
 	while (sent < size) {
-
-		if (size < DATA_BLOCK)
-			block_len = size;
-		else if ((size - sent < DATA_BLOCK))
-			block_len = size - sent;
-		else
-			block_len = DATA_BLOCK;
-
-		offset = sent;
+		block_len = size - sent < DATA_BLOCK ? size - sent : DATA_BLOCK;
 
 		for (i = 0; i < 4; i++) {
-			offset2[i] = (offset >> (8 * i)) & 0xff;
+			offset2[i] = (sent >> (8 * i)) & 0xff;
 			block_len2[i] = (block_len >> (8 * i)) & 0xff;
 		}
 
-		for (i = 0; i < DATA_BLOCK; i++) {
-			buf[i] = data[j];
-			j++;
-		}
-
+		/* only the data of this block, the last one may be shorter */
 		msg = canon_serial_dialogue (camera, context, 0x3, 0x11, &len,
 					     "\x02\x00\x00\x00", 4, offset2, 4, block_len2, 4,
-					     destpath, strlen (destpath), destname,
-					     strlen (destname) + 1, buf, block_len, NULL);
+					     destpath, (int)strlen (destpath), destname,
+					     (int)strlen (destname) + 1, data + sent, (int)block_len, NULL);
 		if (!msg) {
+			gp_context_progress_stop (context, id);
 			camera->pl->uploading = 0;
 			return GP_ERROR;
 		}
@@ -1017,9 +1011,14 @@ canon_serial_get_file (Camera *camera, const char *name, unsigned int *length, G
 		GP_DEBUG ("ERROR: can't continue a fatal error condition detected");
 		return NULL;
 	}
+	/* the length, including the NUL byte, is sent as a single byte */
+	if (strlen (name) + 1 > 0xff) {
+		GP_DEBUG ("ERROR: file name '%s' is too long", name);
+		return NULL;
+	}
 	name_len = strlen (name) + 1;
 	msg = canon_serial_dialogue (camera, context, 0x1, 0x11, &len, "\x00\x00\x00\x00", 5,
-				     &name_len, 1, "\x00", 2, name, strlen (name) + 1, NULL);
+				     &name_len, 1, "\x00", 2, name, (int)strlen (name) + 1, NULL);
 	if (!msg) {
 		canon_serial_error_type (camera);
 		return NULL;
@@ -1092,7 +1091,7 @@ canon_serial_get_dirents (Camera *camera, unsigned char **dirent_data,
 
 	/* fetch all directory entries, the first one is a little special */
 	p = canon_serial_dialogue (camera, context, 0xb, 0x11, dirents_length, "", 1, path,
-				   strlen (path) + 1, "\x00", 2, NULL);
+				   (int)strlen (path) + 1, "\x00", 2, NULL);
 	if (p == NULL) {
 		gp_context_error (context,
 				  _("canon_serial_get_dirents: "
@@ -1465,7 +1464,8 @@ int
 canon_serial_get_thumbnail (Camera *camera, const char *name, unsigned char **data,
 			    unsigned int *length, GPContext *context)
 {
-	unsigned int expect = 0, size, payload_length, total_file_size;
+	unsigned int expect = 0, size, total_file_size;
+	unsigned char name_len;
 	unsigned int total = 0, id;
 	unsigned char *msg;
 
@@ -1480,10 +1480,15 @@ canon_serial_get_thumbnail (Camera *camera, const char *name, unsigned char **da
 		return GP_ERROR;
 	}
 
-	payload_length = strlen (name) + 1;
+	/* the length, including the NUL byte, is sent as a single byte */
+	if (strlen (name) + 1 > 0xff) {
+		GP_DEBUG ("ERROR: file name '%s' is too long", name);
+		return GP_ERROR_BAD_PARAMETERS;
+	}
+	name_len = strlen (name) + 1;
 	msg = canon_serial_dialogue (camera, context, 0x1, 0x11, &total_file_size,
-				     "\x01\x00\x00\x00\x00", 5, &payload_length, 1, "\x00", 2,
-				     name, strlen (name) + 1, NULL);
+				     "\x01\x00\x00\x00\x00", 5, &name_len, 1, "\x00", 2,
+				     name, (int)strlen (name) + 1, NULL);
 	if (!msg) {
 		canon_serial_error_type (camera);
 		return GP_ERROR;

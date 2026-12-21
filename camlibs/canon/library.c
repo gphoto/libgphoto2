@@ -886,9 +886,10 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	}
 	/* 256 is picked out of the blue, I figured no JPEG with EXIF header
 	 * (not all canon cameras produces EXIF headers I think, but still)
-	 * should be less than 256 bytes long.
+	 * should be less than 256 bytes long. Other files may be that
+	 * small though.
 	 */
-	if (datalen < 256) {
+	if ((type == GP_FILE_TYPE_PREVIEW || type == GP_FILE_TYPE_EXIF) && datalen < 256) {
 		GP_DEBUG ("get_file_func: datalen < 256 (datalen = %i = 0x%x)", datalen,
 			  datalen);
 		free (data);
@@ -1064,10 +1065,10 @@ camera_summary (Camera *camera, CameraText *summary, GPContext *context)
 		snprintf (time_str, sizeof (time_str), _("%s (host time %s%i seconds)"),
 			  formatted_camera_time, time_diff >= 0 ? "+" : "", (int) time_diff);
 	} else {
-		GP_DEBUG ("canon_int_get_time() returned negative result: %s (%li)",
-			  gp_result_as_string ((int) camera_time), (long) camera_time);
-		snprintf (time_str, sizeof (time_str), ("not available: %s"),
-			  gp_result_as_string ((int) camera_time));
+		GP_DEBUG ("canon_int_get_time() returned negative result: %s (%i)",
+			  gp_result_as_string (res), res);
+		snprintf (time_str, sizeof (time_str), _("not available: %s"),
+			  gp_result_as_string (res));
 	}
 
 	sprintf (summary->text,
@@ -1430,17 +1431,113 @@ put_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 
 #else /* not CANON_EXPERIMENTAL_UPLOAD */
 
+/* Returns NNN for a folder named NNNCANON, or -1 for any other name. */
+static int
+canon_folder_number (const char *name)
+{
+	if (strlen (name) != 8 || strcmp (name + 3, "CANON") ||
+	    !isdigit ((unsigned char)name[0]) || !isdigit ((unsigned char)name[1]) ||
+	    !isdigit ((unsigned char)name[2]))
+		return -1;
+	return atoi (name);
+}
+
+/* Returns nn for a file named AUT_xxnn.*, or -1 for any other name. */
+static int
+canon_upload_number (const char *name)
+{
+	if (strlen (name) < 9 || strncmp (name, "AUT_", 4) || name[8] != '.' ||
+	    !isdigit ((unsigned char)name[4]) || !isdigit ((unsigned char)name[5]) ||
+	    !isdigit ((unsigned char)name[6]) || !isdigit ((unsigned char)name[7]))
+		return -1;
+	return (name[6] - '0') * 10 + (name[7] - '0');
+}
+
+/*
+ * Pick the folder and name for an uploaded picture the way the camera
+ * numbers its own AUT_xxnn.JPG pictures: in the highest numbered
+ * \DCIM\NNNCANON folder, xx being NNN modulo 100 and nn following the
+ * highest one used in there yet, moving on to the next folder once nn
+ * reaches 99. Names used earlier, even of deleted pictures, are not
+ * reused, so none of the camera's pictures can get overwritten.
+ *
+ * Also tells whether \DCIM and the picked folder have to be created.
+ */
+static int
+find_upload_destination (Camera *camera, char *dir, size_t dir_size,
+			 char *destname, size_t destname_size,
+			 int *create_dcim, int *create_dir, GPContext *context)
+{
+	CameraList *list;
+	const char *entry;
+	char folder[32];
+	int i, count, r, num, dirnum = 99, last = 0;
+
+	r = gp_list_new (&list);
+	if (r < GP_OK)
+		return r;
+
+	/* a missing folder is created later on, it holds nothing then */
+	r = gp_filesystem_list_folders (camera->fs, "/DCIM", list, context);
+	if (r < GP_OK && r != GP_ERROR_DIRECTORY_NOT_FOUND)
+		goto out;
+	*create_dcim = (r == GP_ERROR_DIRECTORY_NOT_FOUND);
+	*create_dir = 0;
+	count = gp_list_count (list);
+	for (i = 0; i < count; i++) {
+		if (gp_list_get_name (list, i, &entry) == GP_OK &&
+		    (num = canon_folder_number (entry)) > dirnum)
+			dirnum = num;
+	}
+
+	if (dirnum < 100) {
+		dirnum = 100;
+		*create_dir = 1;
+	} else {
+		gp_list_reset (list);
+		snprintf (folder, sizeof (folder), "/DCIM/%03iCANON", dirnum);
+		r = gp_filesystem_list_files (camera->fs, folder, list, context);
+		if (r < GP_OK)
+			goto out;
+		count = gp_list_count (list);
+		for (i = 0; i < count; i++) {
+			if (gp_list_get_name (list, i, &entry) == GP_OK &&
+			    (num = canon_upload_number (entry)) > last)
+				last = num;
+		}
+	}
+
+	if (last == 99) {
+		if (dirnum == 999) {
+			gp_context_error (context,
+					  _("Could not upload, no free folder name available!\n"
+					    "999CANON folder name exists and has an AUT_9999.JPG picture in it."));
+			r = GP_ERROR_NO_SPACE;
+			goto out;
+		}
+		dirnum++;
+		last = 0;
+		*create_dir = 1;
+	}
+
+	snprintf (dir, dir_size, "%03iCANON", dirnum);
+	snprintf (destname, destname_size, "AUT_%02i%02i.JPG", dirnum % 100, last + 1);
+	r = GP_OK;
+
+out:
+	gp_list_free (list);
+	return r;
+}
+
 static int
 put_file_func (CameraFilesystem __unused__ *fs, const char __unused__ *folder, const char *filename,
 	       CameraFileType type, CameraFile *file, void *data,
 	       GPContext *context)
 {
 	Camera *camera = data;
-	char destpath[300], destname[300], dir[300], dcf_root_dir[10];
+	char destpath[300], destname[13], dir[9], dcf_root_dir[300], folder_path[32];
 	unsigned int j;
-	int dirnum = 0, r;
-	char buf[10];
-	CameraAbilities a;
+	int r, n, create_dcim, create_dir;
 
 	GP_DEBUG ("camera_folder_put_file()");
 	if (type != GP_FILE_TYPE_NORMAL)
@@ -1455,7 +1552,6 @@ put_file_func (CameraFilesystem __unused__ *fs, const char __unused__ *folder, c
 	if (!check_readiness (camera, context))
 		return GP_ERROR;
 
-	gp_camera_get_abilities (camera, &a);
 	/* Special case for A50 and Pro 70 */
 	if ((camera->pl->speed > 57600) &&
 	    ((camera->pl->md->model == CANON_CLASS_1)
@@ -1466,16 +1562,6 @@ put_file_func (CameraFilesystem __unused__ *fs, const char __unused__ *folder, c
 		return GP_ERROR_NOT_SUPPORTED;
 	}
 
-	if (!check_readiness (camera, context)) {
-		return GP_ERROR;
-	}
-
-	for (j = 0; j < sizeof (destpath); j++) {
-		destpath[j] = '\0';
-		dir[j] = '\0';
-		destname[j] = '\0';
-	}
-
 	if (camera->pl->cached_drive == NULL) {
 		camera->pl->cached_drive = canon_int_get_disk_name (camera, context);
 		if (camera->pl->cached_drive == NULL) {
@@ -1484,54 +1570,47 @@ put_file_func (CameraFilesystem __unused__ *fs, const char __unused__ *folder, c
 		}
 	}
 
-	sprintf (dcf_root_dir, "%s\\DCIM", camera->pl->cached_drive);
+	n = snprintf (dcf_root_dir, sizeof (dcf_root_dir), "%s\\DCIM", camera->pl->cached_drive);
+	if (n < 0 || n >= (int)sizeof (dcf_root_dir)) {
+		gp_context_error (context, _("Flash drive name is too long"));
+		return GP_ERROR_BAD_PARAMETERS;
+	}
 
-	if (strlen (dir) == 0) {
-		sprintf (dir, "\\100CANON");
-		sprintf (destname, "AUT_0001.JPG");
-	} else {
-		if (strlen (destname) == 0) {
-			sprintf (destname, "AUT_%c%c01.JPG", dir[2], dir[3]);
-		} else {
-			sprintf (buf, "%c%c", destname[6], destname[7]);
-			j = 1;
-			j = atoi (buf);
-			if (j == 99) {
-				j = 1;
-				sprintf (buf, "%c%c%c", dir[1], dir[2], dir[3]);
-				dirnum = atoi (buf);
-				if (dirnum == 999) {
-					gp_context_error (context,
-							  _("Could not upload, no free folder name available!\n"
-							   "999CANON folder name exists and has an AUT_9999.JPG picture in it."));
-					return GP_ERROR;
-				} else {
-					dirnum++;
-					sprintf (dir, "\\%03iCANON", dirnum);
-				}
-			} else
-				j++;
+	r = find_upload_destination (camera, dir, sizeof (dir), destname, sizeof (destname),
+				     &create_dcim, &create_dir, context);
+	if (r < GP_OK)
+		return r;
 
-			sprintf (destname, "AUT_%c%c%02i.JPG", dir[2], dir[3], j);
+	/* leave room for the trailing backslash appended below */
+	n = snprintf (destpath, sizeof (destpath) - 1, "%s\\%s", dcf_root_dir, dir);
+	if (n < 0 || n >= (int)sizeof (destpath) - 1) {
+		gp_context_error (context, _("Flash drive name is too long"));
+		return GP_ERROR_BAD_PARAMETERS;
+	}
+
+	GP_DEBUG ("destpath: %s destname: %s", destpath, destname);
+
+	/* Folders created below are listed right away, so that a retry
+	 * after a failed upload does not try to create them again. */
+	snprintf (folder_path, sizeof (folder_path), "/DCIM/%s", dir);
+
+	if (create_dcim) {
+		r = canon_int_directory_operations (camera, dcf_root_dir, DIR_CREATE, context);
+		if (r < 0) {
+			gp_context_error (context, _("Could not create \\DCIM directory."));
+			return (r);
 		}
-
-		sprintf (destpath, "%s%s", dcf_root_dir, dir);
-
-		GP_DEBUG ("destpath: %s destname: %s", destpath, destname);
+		gp_filesystem_append (camera->fs, "/DCIM", NULL, context);
 	}
 
-	r = canon_int_directory_operations (camera, dcf_root_dir, DIR_CREATE, context);
-	if (r < 0) {
-		gp_context_error (context, _("Could not create \\DCIM directory."));
-		return (r);
+	if (create_dir) {
+		r = canon_int_directory_operations (camera, destpath, DIR_CREATE, context);
+		if (r < 0) {
+			gp_context_error (context, _("Could not create destination directory."));
+			return (r);
+		}
+		gp_filesystem_append (camera->fs, folder_path, NULL, context);
 	}
-
-	r = canon_int_directory_operations (camera, destpath, DIR_CREATE, context);
-	if (r < 0) {
-		gp_context_error (context, _("Could not create destination directory."));
-		return (r);
-	}
-
 
 	j = strlen (destpath);
 	destpath[j] = '\\';
@@ -1539,7 +1618,15 @@ put_file_func (CameraFilesystem __unused__ *fs, const char __unused__ *folder, c
 
 	clear_readiness (camera);
 
-	return canon_int_put_file (camera, file, filename, destname, destpath, context);
+	r = canon_int_put_file (camera, file, filename, destname, destpath, context);
+	if (r < GP_OK)
+		return r;
+
+	/* The file is listed under the requested name, list it under the
+	 * one it got too, or the next upload would pick the same one. */
+	gp_filesystem_append (camera->fs, folder_path, destname, context);
+
+	return GP_OK;
 }
 
 #endif /* CANON_EXPERIMENTAL_UPLOAD */
@@ -1612,14 +1699,17 @@ camera_get_config (Camera *camera, CameraWidget **window, GPContext *context)
 
 	/********************* Release params **********************/
 
-	/* Necessary for release params: ISO, aperture, etc. */
-	if (!camera->pl->remote_control) {
-		res = canon_int_start_remote_control (camera, context);
-		if (res != GP_OK)
-			return -1;
+	/* Necessary for release params: ISO, aperture, etc.
+	 * Remote control is only available over USB, without it the
+	 * release params are shown as unknown. */
+	res = GP_ERROR_NOT_SUPPORTED;
+	if (camera->port->type == GP_PORT_USB) {
+		res = GP_OK;
+		if (!camera->pl->remote_control)
+			res = canon_int_start_remote_control (camera, context);
+		if (res == GP_OK)
+			res = canon_int_get_release_params(camera, context);
 	}
-
-	res = canon_int_get_release_params(camera, context);
 	if (res != GP_OK) {
 		for (i = 0 ; i < RELEASE_PARAMS_LEN ; i++)
 			camera->pl->release_params[i] = -1;
@@ -1708,8 +1798,9 @@ camera_get_config (Camera *camera, CameraWidget **window, GPContext *context)
 
 
 
-	/* DSLRs have only "Manual" Zoom */
-	if (camera->pl->md->id_str && !strstr(camera->pl->md->id_str, "EOS") && !strstr(camera->pl->md->id_str, "Rebel")) {
+	/* DSLRs have only "Manual" Zoom, and it is only controllable over USB */
+	if (camera->port->type == GP_PORT_USB &&
+	    camera->pl->md->id_str && !strstr(camera->pl->md->id_str, "EOS") && !strstr(camera->pl->md->id_str, "Rebel")) {
 		/* Zoom level */
 		gp_widget_new (GP_WIDGET_RANGE, _("Zoom"), &t);
 		gp_widget_set_name (t, "zoom");
@@ -1935,9 +2026,12 @@ camera_get_config (Camera *camera, CameraWidget **window, GPContext *context)
 	gp_widget_set_readonly (t, 1);
 	gp_widget_append (section, t);
 
-	canon_get_batt_status (camera, &pwr_status, &pwr_source, context);
+	res = canon_get_batt_status (camera, &pwr_status, &pwr_source, context);
 
-	if (pwr_status == CAMERA_POWER_OK || pwr_status == CAMERA_POWER_BAD)
+	if (res != GP_OK)
+		snprintf (power_str, sizeof (power_str), _("not available: %s"),
+			  gp_result_as_string (res));
+	else if (pwr_status == CAMERA_POWER_OK || pwr_status == CAMERA_POWER_BAD)
 		snprintf (power_str, sizeof (power_str), "%s (%s)",
 			  ((pwr_source & CAMERA_MASK_BATTERY) ==
 			   0) ? _("AC adapter") : _("on battery"),
@@ -1958,7 +2052,7 @@ camera_get_config (Camera *camera, CameraWidget **window, GPContext *context)
 	/* *** Driver */
 
 	gp_widget_new (GP_WIDGET_SECTION, _("Driver"), &section);
-	gp_widget_set_name (t, "driver");
+	gp_widget_set_name (section, "driver");
 	gp_widget_append (*window, section);
 
 	gp_widget_new (GP_WIDGET_TOGGLE, _("List all files"), &t);
@@ -2351,8 +2445,10 @@ camera_set_config (Camera *camera, CameraWidget *window, GPContext *context)
 	if (gp_widget_get_child_by_label (window, _("Synchronize camera date and time with PC"), &w) == GP_OK &&
 	    gp_widget_changed (w)) {
 		gp_widget_set_changed (w, 0);
-		gp_widget_get_value (w, &wvalue);
-		if (!check_readiness (camera, context)) {
+		gp_widget_get_value (w, &val);
+		if (!val) {
+			/* toggle cleared, nothing to do */
+		} else if (!check_readiness (camera, context)) {
 			gp_context_status (context, _("Camera unavailable"));
 		} else {
 			if (canon_int_set_time (camera, time (NULL), context) == GP_OK) {
@@ -2529,6 +2625,7 @@ camera_init (Camera *camera, GPContext *context)
 {
 	GPPortSettings settings;
 	char buf[1024];
+	int res;
 
 	GP_DEBUG ("canon camera_init()");
 
@@ -2565,7 +2662,7 @@ camera_init (Camera *camera, GPContext *context)
 		case GP_PORT_USB:
 			GP_DEBUG ("GPhoto tells us that we should use a USB link.");
 
-			return canon_usb_init (camera, context);
+			res = canon_usb_init (camera, context);
 			break;
 		case GP_PORT_SERIAL:
 			GP_DEBUG ("GPhoto tells us that we should use a RS232 link.");
@@ -2579,19 +2676,26 @@ camera_init (Camera *camera, GPContext *context)
 
 			GP_DEBUG ("Camera transmission speed : %i", camera->pl->speed);
 
-			return canon_serial_init (camera);
+			res = canon_serial_init (camera);
 			break;
 		default:
 			gp_context_error (context,
 					  _("Unsupported port type %i = 0x%x given. "
 					    "Initialization impossible."), camera->port->type,
 					  camera->port->type);
-			return GP_ERROR_NOT_SUPPORTED;
+			res = GP_ERROR_NOT_SUPPORTED;
 			break;
 	}
 
-	/* NOT REACHED */
-	return GP_ERROR;
+	/* camera_exit() is not called when the initialization fails */
+	if (res < GP_OK) {
+		free (camera->pl->cached_drive);
+		free (camera->pl->directory_state);
+		free (camera->pl);
+		camera->pl = NULL;
+	}
+
+	return res;
 }
 
 /*
