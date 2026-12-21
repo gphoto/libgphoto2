@@ -76,7 +76,8 @@ test_gphoto2_LDADD   = \
 
 
 # Test gp_filesystem_* functions
-noinst_PROGRAMS    += test-filesys
+TESTS              += test-filesys
+check_PROGRAMS     += test-filesys
 test_filesys_SOURCES = test-filesys.c
 test_filesys_LDADD   = \
 	$(top_builddir)/libgphoto2/libgphoto2.la \
