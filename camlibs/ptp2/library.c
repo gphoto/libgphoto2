@@ -3210,6 +3210,10 @@ camera_abilities (CameraAbilitiesList *list)
 			/* make it clear nikons cannot upload */
 			a.folder_operations	&= ~GP_FOLDER_OPERATION_PUT_FILE;
 		}
+		if (models[i].usb_vendor == 0x05ac) {
+			/* iOS devices are read-only: no file upload, no folder creation/removal */
+			a.folder_operations	= GP_FOLDER_OPERATION_NONE;
+		}
 		CR (gp_abilities_list_append (list, a));
 	}
 	for (i = 0; i < ARRAYSIZE(mtp_models); i++) {
@@ -3226,6 +3230,10 @@ camera_abilities (CameraAbilitiesList *list)
 		a.folder_operations	= GP_FOLDER_OPERATION_PUT_FILE |
 					GP_FOLDER_OPERATION_MAKE_DIR |
 					GP_FOLDER_OPERATION_REMOVE_DIR;
+		if (mtp_models[i].usb_vendor == 0x05ac) {
+			/* iOS devices are read-only: no file upload, no folder creation/removal */
+			a.folder_operations	= GP_FOLDER_OPERATION_NONE;
+		}
 		CR (gp_abilities_list_append (list, a));
 	}
 
