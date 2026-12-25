@@ -686,10 +686,10 @@ msgstr "Kan de flash-schijfletter niet vinden"
 
 #: camlibs/canon/library.c:1400 camlibs/canon/library.c:1515
 msgid ""
-"Could not upload, no free folder name available!\n"
+"Could not upload, no free folder name available! "
 "999CANON folder name exists and has an AUT_9999.JPG picture in it."
 msgstr ""
-"Kan niet uploaden, geen vrije mapnaam beschikbaar!\n"
+"Kan niet uploaden, geen vrije mapnaam beschikbaar! "
 "Mapnaam 999CANON bestaat al en bevat een afbeelding AUT_9999.JPG."
 
 #: camlibs/canon/library.c:1422 camlibs/canon/library.c:1535
@@ -1874,14 +1874,14 @@ msgstr ""
 
 #: camlibs/gsmart300/library.c:210 camlibs/spca50x/library.c:565
 #, c-format
-msgid "Unsupported port type: %d. This driver only works with USB cameras.\n"
+msgid "Unsupported port type: %d. This driver only works with USB cameras."
 msgstr ""
-"Poorttype %d wordt niet ondersteund.\n"
-"Dit stuurprogramma werkt alleen met USB-camera's.\n"
+"Poorttype %d wordt niet ondersteund. "
+"Dit stuurprogramma werkt alleen met USB-camera's."
 
 #: camlibs/gsmart300/library.c:227 camlibs/spca50x/library.c:623
-msgid "Could not reset camera.\n"
-msgstr "Kan de camera niet resetten.\n"
+msgid "Could not reset camera."
+msgstr "Kan de camera niet resetten."
 
 #: camlibs/gsmart300/library.c:335 camlibs/spca50x/library.c:503
 #, c-format

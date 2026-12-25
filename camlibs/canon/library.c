@@ -1387,7 +1387,7 @@ put_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 				    dirnum = atoi (buf);
 				    if (dirnum == 999 && !camera->pl->upload_keep_filename) {
 					    gp_context_error (context,
-							      _("Could not upload, no free folder name available!\n"
+							      _("Could not upload, no free folder name available! "
 							       "999CANON folder name exists and has an AUT_9999.JPG picture in it."));
 					    return GP_ERROR;
 				    } else {
@@ -1502,7 +1502,7 @@ put_file_func (CameraFilesystem __unused__ *fs, const char __unused__ *folder, c
 				dirnum = atoi (buf);
 				if (dirnum == 999) {
 					gp_context_error (context,
-							  _("Could not upload, no free folder name available!\n"
+							  _("Could not upload, no free folder name available! "
 							   "999CANON folder name exists and has an AUT_9999.JPG picture in it."));
 					return GP_ERROR;
 				} else {

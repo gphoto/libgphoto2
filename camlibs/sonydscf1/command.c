@@ -125,7 +125,7 @@ static int recvdata(GPPort *port, unsigned char *p, int len)
   gp_log (GP_LOG_DEBUG, "recvdata", "checksum expected %02x (have %02x)", t, sum );
   gp_log (GP_LOG_DEBUG, "recvdata", "EOFL %02x (%d)", s, len - i);
   if(sum & 0xff){
-    gp_log (GP_LOG_ERROR, "recvdata" ,"Checksum error.(%02x)\n", sum);
+    gp_log (GP_LOG_ERROR, "recvdata" ,"Checksum error.(%02x)", sum);
     return(-1);
   }
   return(len - i);

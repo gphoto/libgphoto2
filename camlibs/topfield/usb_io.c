@@ -310,7 +310,7 @@ ssize_t get_tf_packet(Camera *camera, struct tf_packet * packet, GPContext *cont
 
         /* Complain about CRC mismatch */
         if(crc != calc_crc)
-            gp_log (GP_LOG_ERROR, "topfield", "WARNING: Packet CRC %04x, expected %04x\n", crc, calc_crc);
+            gp_log (GP_LOG_ERROR, "topfield", "WARNING: Packet CRC %04x, expected %04x", crc, calc_crc);
     }
     return r;
 }

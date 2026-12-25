@@ -787,10 +787,10 @@ msgstr "无法获取闪存盘盘符"
 # camlibs/canon/library.c:754
 #: camlibs/canon/library.c:1371 camlibs/canon/library.c:1486
 msgid ""
-"Could not upload, no free folder name available!\n"
+"Could not upload, no free folder name available! "
 "999CANON folder name exists and has an AUT_9999.JPG picture in it."
 msgstr ""
-"无法上传，没有可用的空闲文件夹名称。\n"
+"无法上传，没有可用的空闲文件夹名称。"
 "999CANON 文件夹名称已存在，且包含 AUT_9999.JPG 照片。"
 
 # camlibs/canon/library.c:774
@@ -2343,13 +2343,13 @@ msgstr ""
 
 #: camlibs/gsmart300/library.c:194 camlibs/spca50x/library.c:561
 #, c-format
-msgid "Unsupported port type: %d. This driver only works with USB cameras.\n"
-msgstr "不支持的端口类型：%d。此驱动程序仅适用于 USB 相机。\n"
+msgid "Unsupported port type: %d. This driver only works with USB cameras."
+msgstr "不支持的端口类型：%d。此驱动程序仅适用于 USB 相机。"
 
 # libgphoto2/gphoto2-camera.c:662
 #: camlibs/gsmart300/library.c:211 camlibs/spca50x/library.c:618
-msgid "Could not reset camera.\n"
-msgstr "无法重置相机。\n"
+msgid "Could not reset camera."
+msgstr "无法重置相机。"
 
 #: camlibs/gsmart300/library.c:317 camlibs/spca50x/library.c:499
 #, c-format

@@ -735,10 +735,10 @@ msgstr "Konnte keinen Laufwerksbuchstaben für das Flash-Laufwerk bekommen"
 
 #: camlibs/canon/library.c:1374 camlibs/canon/library.c:1489
 msgid ""
-"Could not upload, no free folder name available!\n"
+"Could not upload, no free folder name available! "
 "999CANON folder name exists and has an AUT_9999.JPG picture in it."
 msgstr ""
-"Kann nicht Hochladen, kein freier Ordnername verfügbar!\n"
+"Kann nicht Hochladen, kein freier Ordnername verfügbar! "
 "Der Ordnername 999CANON existiert und enthält eine Datei namens AUT_9999.JPG."
 
 #: camlibs/canon/library.c:1396 camlibs/canon/library.c:1509
@@ -2208,14 +2208,14 @@ msgstr ""
 
 #: camlibs/gsmart300/library.c:210 camlibs/spca50x/library.c:561
 #, c-format
-msgid "Unsupported port type: %d. This driver only works with USB cameras.\n"
+msgid "Unsupported port type: %d. This driver only works with USB cameras."
 msgstr ""
 "Nicht unterstützter Port Typ: %d. Dieser Treiber unterstützt nur USB-"
-"Kameras.\n"
+"Kameras."
 
 #: camlibs/gsmart300/library.c:227 camlibs/spca50x/library.c:618
-msgid "Could not reset camera.\n"
-msgstr "Konnte Kamera nicht zurücksetzen.\n"
+msgid "Could not reset camera."
+msgstr "Konnte Kamera nicht zurücksetzen."
 
 #: camlibs/gsmart300/library.c:336 camlibs/spca50x/library.c:499
 #, c-format

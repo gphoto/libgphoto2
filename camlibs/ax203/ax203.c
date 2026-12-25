@@ -1675,7 +1675,7 @@ ax203_commit_block_64k_at_once(Camera *camera, int bss)
 		if (i != checksum) {
 			gp_log (GP_LOG_ERROR, "ax203",
 				"checksum mismatch after programming "
-				"expected %04x, got %04x\n", checksum, i);
+				"expected %04x, got %04x", checksum, i);
 			return GP_ERROR_IO;
 		}
 	}

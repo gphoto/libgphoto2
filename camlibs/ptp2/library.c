@@ -3941,7 +3941,7 @@ camera_capture_preview (Camera *camera, CameraFile *file, GPContext *context)
 				}
 				return GP_ERROR;
 			} while (1);
-			GP_LOG_E ("get_viewfinder_image failed after all tries with ret: 0x%x\n", ret);
+			GP_LOG_E ("get_viewfinder_image failed after all tries with ret: 0x%x", ret);
 			SET_CONTEXT_P(params, NULL);
 			return translate_ptp_result (ret);
 		}
@@ -4642,7 +4642,7 @@ capturetriggered:
 			ret = add_objectid_and_upload (camera, path, context, newobject, &oi);
 			ptp_free_objectinfo(&oi);
 			if (ret != GP_OK) {
-				GP_LOG_E ("failed to add object\n");
+				GP_LOG_E ("failed to add object");
 				return ret;
 			}
 	/* this does result in 0x2009 (invalid object handle) with the D90 ... curiuos
@@ -6425,7 +6425,7 @@ camera_trigger_canon_eos_capture (Camera *camera, GPContext *context)
 			} while (waiting_for_timeout (&back_off_wait, get_events_start, 500)); /* wait up to 500ms for focus events */
 
 			if (!in_focus && autofocus && !manual_focus) {
-				GP_LOG_E("Auto-Focus failed\n");
+				GP_LOG_E("Auto-Focus failed");
 			}
 			if (ret != GP_OK) {
 				C_PTP_REP_MSG (ptp_canon_eos_remotereleaseoff (params, 1), _("Canon EOS Half-Release failed"));
@@ -8585,7 +8585,7 @@ generic_list_func (PTPParams *params, const char *folder, int is_directory, Came
 		/* FIXME Marcus: This is also O(n^2) ... bad for large directories. */
 		if (GP_OK == gp_list_find_by_name(list, NULL, ob->oi.Filename)) {
 			GP_LOG_E (
-				"Duplicate entry '%s' in folder '%s'. Ignoring nth entry.\n",
+				"Duplicate entry '%s' in folder '%s'. Ignoring nth entry.",
 				ob->oi.Filename, folder);
 			continue;
 		}

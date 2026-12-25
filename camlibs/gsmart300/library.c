@@ -193,7 +193,7 @@ camera_init (Camera *camera, GPContext *context)
 			gp_context_error (context,
 					  _("Unsupported port type: %d. "
 					    "This driver only works with USB "
-					    "cameras.\n"), camera->port->type);
+					    "cameras."), camera->port->type);
 			return (GP_ERROR);
 			break;
 	}
@@ -208,7 +208,7 @@ camera_init (Camera *camera, GPContext *context)
 	ret = gsmart300_reset (camera->pl);
 
 	if (ret < 0) {
-		gp_context_error (context, _("Could not reset camera.\n"));
+		gp_context_error (context, _("Could not reset camera."));
 		free (camera->pl);
 		camera->pl = NULL;
 

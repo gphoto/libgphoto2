@@ -1221,7 +1221,7 @@ chdk_camera_capture (Camera *camera, CameraCaptureType type, CameraFilePath *pat
 			sprintf(path->name,"IMG_%04d.JPG", exp);
 		}
 	} else {
-		GP_LOG_E("no exp=nr found?\n");
+		GP_LOG_E("no exp=nr found?");
 		ret = GP_ERROR;
 	}
 	s = strstr(table, "dir=\"A");

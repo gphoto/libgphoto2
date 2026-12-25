@@ -679,7 +679,7 @@ msgstr "Невозможно получить букву устройства к
 
 #: camlibs/canon/library.c:1403 camlibs/canon/library.c:1516
 msgid ""
-"Could not upload, no free folder name available!\n"
+"Could not upload, no free folder name available! "
 "999CANON folder name exists and has an AUT_9999.JPG picture in it."
 msgstr ""
 
@@ -1965,12 +1965,12 @@ msgstr ""
 
 #: camlibs/gsmart300/library.c:207 camlibs/spca50x/library.c:573
 #, c-format
-msgid "Unsupported port type: %d. This driver only works with USB cameras.\n"
+msgid "Unsupported port type: %d. This driver only works with USB cameras."
 msgstr ""
 
 #: camlibs/gsmart300/library.c:224 camlibs/spca50x/library.c:631
-msgid "Could not reset camera.\n"
-msgstr "Невозможно сбросить состояние фотоаппарата.\n"
+msgid "Could not reset camera."
+msgstr "Невозможно сбросить состояние фотоаппарата."
 
 #: camlibs/gsmart300/library.c:335 camlibs/spca50x/library.c:511
 #, fuzzy, c-format

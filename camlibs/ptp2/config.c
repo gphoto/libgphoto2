@@ -7367,7 +7367,7 @@ _put_Sony_FocusMode(CONFIG_PUT_ARGS) {
 			break;
 		end = time(NULL);
 		if (end-start >= 3) {
-			GP_LOG_E("failed to change variable to %d (current %d)\n", propval->u16, dpd2.CurrentValue.u16);
+			GP_LOG_E("failed to change variable to %d (current %d)", propval->u16, dpd2.CurrentValue.u16);
 			break;
 		}
 	}
@@ -8416,7 +8416,7 @@ _put_Sony_CompressionSetting(CONFIG_PUT_ARGS) {
 			break;
 		end = time(NULL);
 		if (end-start >= 2) {
-			GP_LOG_E("failed to change variable to %d (current %d)\n", propval->u8, dpd2.CurrentValue.u8);
+			GP_LOG_E("failed to change variable to %d (current %d)", propval->u8, dpd2.CurrentValue.u8);
 			break;
 		}
 	}

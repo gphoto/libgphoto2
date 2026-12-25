@@ -126,7 +126,7 @@ camera_capture_preview (Camera *camera, CameraFile *file, GPContext *context)
 		camera->pl->liveview = 1;
 		if (camera->pl->udpsocket <= 0) {
 			if ((camera->pl->udpsocket = socket(AF_INET, SOCK_DGRAM, 0)) < 0) {
-				GP_LOG_E("\n Socket creation error \n");
+				GP_LOG_E("Socket creation error");
 				return GP_ERROR;
 			}
 
