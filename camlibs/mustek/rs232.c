@@ -41,7 +41,7 @@
  */
 int mdc800_rs232_sendCommand(GPPort *port,unsigned char* command, unsigned char* buffer, int length)
 {
-	char answer;
+	unsigned char answer;
 	int fault=0,ret;
 	int i;
 
@@ -59,13 +59,13 @@ int mdc800_rs232_sendCommand(GPPort *port,unsigned char* command, unsigned char*
 			fault=1;
 		}
 
-		ret = gp_port_read (port,&answer,1);
+		ret = gp_port_read (port,(char*)&answer,1);
 		if ( ret != 1)
 		{
 			printCError ("(mdc800_rs232_sendCommand) receiving resend of Byte %i fails.\n",i);
 			fault=1;
 		}
-		if (command [i] != answer)
+		else if (command [i] != answer)
 		{
 			printCError ("(mdc800_rs232_sendCommand) Byte %i differs : send %i, received %i \n",i,command[i],answer);
 			fault=1;
@@ -82,14 +82,14 @@ int mdc800_rs232_sendCommand(GPPort *port,unsigned char* command, unsigned char*
 		{
 			case COMMAND_GET_IMAGE:
 			case COMMAND_GET_THUMBNAIL:
-				if (!mdc800_rs232_download(port,buffer,length))
+				if (mdc800_rs232_download(port,buffer,length) != GP_OK)
 				{
 					printCError ("(mdc800_rs232_sendCommand) download of %i Bytes fails.\n",length);
 					fault=1;
 				}
 				break;
 			default:
-				if (!mdc800_rs232_receive(port,buffer,length))
+				if (mdc800_rs232_receive(port,buffer,length) != GP_OK)
 				{
 					printCError ("(mdc800_rs232_sendCommand) receiving %i Bytes fails.\n",length);
 					fault=1;
@@ -102,7 +102,7 @@ int mdc800_rs232_sendCommand(GPPort *port,unsigned char* command, unsigned char*
 
 	/* commit */
 	if (!(command[1] == COMMAND_CHANGE_RS232_BAUD_RATE)) {
-		if (!mdc800_rs232_waitForCommit(port,command[1]))
+		if (mdc800_rs232_waitForCommit(port,command[1]) != GP_OK)
 		{
 			printCError ("(mdc800_rs232_sendCommand) receiving commit fails.\n");
 			fault=1;
@@ -173,16 +173,16 @@ int mdc800_rs232_download (GPPort *port,unsigned char* buffer, int size)
 
 	while (readen < size)
 	{
-		if (!mdc800_rs232_receive (port,&buffer[readen],512))
-			return readen;
+		if (mdc800_rs232_receive (port,&buffer[readen],512) != GP_OK)
+			return GP_ERROR_IO;
 		checksum=0;
 		for (i=0; i<512; i++)
 			checksum=(checksum+buffer[readen+i])%256;
 		if (gp_port_write (port,(char*) &checksum,1) < GP_OK)
-			return readen;
+			return GP_ERROR_IO;
 
-		if (!mdc800_rs232_receive (port,&DSC_checksum,1))
-			return readen;
+		if (mdc800_rs232_receive (port,&DSC_checksum,1) != GP_OK)
+			return GP_ERROR_IO;
 
 
 		if (checksum != DSC_checksum)
@@ -192,7 +192,7 @@ int mdc800_rs232_download (GPPort *port,unsigned char* buffer, int size)
 			if (numtries > 10)
 			{
 				printCError ("(mdc800_rs232_download) to many retries, giving up..");
-				return 0;
+				return GP_ERROR_IO;
 			}
 		}
 		else
@@ -210,5 +210,5 @@ int mdc800_rs232_download (GPPort *port,unsigned char* buffer, int size)
 			printCError (" %i", buffer[i*8+j]);
 		printCError ("\n");
 	}
-	return readen;
+	return GP_OK;
 }

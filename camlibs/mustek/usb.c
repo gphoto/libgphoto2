@@ -173,7 +173,7 @@ int mdc800_usb_sendCommand(GPPort*port,unsigned char*command,unsigned char*buffe
 				if (gp_port_read(port,(char*)(buffer+readen),64) != 64)
 				{
 					printCError ("(mdc800_usb_sendCommand) reading image data fails.\n");
-					return 0;
+					return GP_ERROR_IO;
 				}
 				fprintf(stderr,"got 64 byte\n");
 				readen+=64;

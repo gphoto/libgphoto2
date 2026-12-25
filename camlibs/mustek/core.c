@@ -223,6 +223,8 @@ int mdc800_getThumbnail (Camera *camera,int index, void **data, int *size)
 	if (ret != GP_OK)
 	{
 		printCoreError ("(mdc800_getThumbNail) can't get Thumbnail.\n");
+		free(*data);
+		*data = NULL;
 		return ret;
 	}
 	mdc800_correctImageData(*data,1,0,camera->pl->memory_source == 1);
@@ -277,14 +279,20 @@ int mdc800_getImage (Camera *camera, int nr, void **data, int *size)
 		break;
 	default:
 		printCoreNote ("(not detected)\n");
-		return 0;
+		return GP_ERROR_CORRUPTED_DATA;
 	}
 	*size = imagesize;
-	*data = malloc(imagesize);
+	/* The data is read in blocks of 512 (RS232) or 64 (USB) bytes, leave
+	 * room for the whole last one. */
+	*data = malloc((imagesize + 511) / 512 * 512);
+	if (!*data)
+		return GP_ERROR_NO_MEMORY;
 	ret = mdc800_io_sendCommand(camera->port,COMMAND_GET_IMAGE,nr/100,(nr%100)/10,nr%10,*data,imagesize);
 	if (ret != GP_OK) {
 		printCoreError ("(mdc800_getImage) request fails for Image %i.\n",nr);
-		return 0;
+		free(*data);
+		*data = NULL;
+		return ret;
 	}
 	mdc800_correctImageData(*data,imagequality == -1,imagequality,camera->pl->memory_source == 1);
 	return GP_OK;
