@@ -137,7 +137,7 @@ file_list_func (CameraFilesystem *fs, const char *folder, CameraList *list,
 {
 	Camera *camera = data;
 	int n;
-	GP_DEBUG ("List files in %s\n", folder);
+	GP_DEBUG ("List files in %s", folder);
 	n = camera->pl->num_pics;
 	gp_list_populate(list, "cs%03i.jpeg", n);
 	return GP_OK;
@@ -178,13 +178,13 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 		h = 144;
 		jpeg_format = JPEG_QCIF_FORMAT;
 		break;
-	default:  GP_DEBUG ( "Unknown resolution setting %i\n", res);
+	default:  GP_DEBUG ( "Unknown resolution setting %i", res);
 		return GP_ERROR;
 	}
 
 	data = NULL;
 
-	GP_DEBUG("Fetch entry %i\n", k);
+	GP_DEBUG("Fetch entry %i", k);
 	b = clicksmart_read_pic_data (camera->pl, camera->port, &data, k);
 
 	if (GP_FILE_TYPE_RAW == type) {	/* type is GP_FILE_TYPE_RAW */
@@ -197,7 +197,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 		return GP_OK;
 	}
 
-	GP_DEBUG ("size = %i\n", b);
+	GP_DEBUG ("size = %i", b);
 
 	/* It looks as though o_size = b */
 	/* It seems that qIndex is byte7, which is always 3, so I use that. */
@@ -210,7 +210,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 		return GP_ERROR_NO_MEMORY;
 	}
 
-	GP_DEBUG("width:  %d, height:  %d, data size:  %d\n", w, h, b);
+	GP_DEBUG("width:  %d, height:  %d, data size:  %d", w, h, b);
 	create_jpeg_from_data (jpeg_out, data, 3, w, h, jpeg_format,
 		b, &file_size, 0, 0);
 
@@ -268,7 +268,7 @@ camera_init(Camera *camera, GPContext *context)
 	camera->functions->about   = camera_about;
 	camera->functions->exit    = camera_exit;
 
-	GP_DEBUG ("Initializing the camera\n");
+	GP_DEBUG ("Initializing the camera");
 
 	ret = gp_port_get_settings(camera->port,&settings);
 	if (ret < 0) return ret;

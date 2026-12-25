@@ -321,7 +321,7 @@ ptp_ptpip_getdata (PTPParams* params, PTPContainer* ptp, PTPDataHandler *handler
 		return ret;
 	}
 	if (dtoh32(hdr.type) != PTPIP_START_DATA_PACKET) {
-		GP_LOG_E ("got reply type %d\n", dtoh32(hdr.type));
+		GP_LOG_E ("got reply type %d", dtoh32(hdr.type));
 		free (xdata);
 		return PTP_RC_GeneralError;
 	}
@@ -573,7 +573,7 @@ ptp_ptpip_init_event_ack (PTPParams* params)
 		return ret;
 	free (data);
 	if (hdr.type != dtoh32(PTPIP_INIT_EVENT_ACK)) {
-		GP_LOG_E ("bad type returned %d\n", htod32(hdr.type));
+		GP_LOG_E ("bad type returned %d", htod32(hdr.type));
 		return PTP_RC_GeneralError;
 	}
 	return PTP_RC_OK;

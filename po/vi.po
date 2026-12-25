@@ -697,10 +697,10 @@ msgstr "Không thể lấy chữ đĩa cực nhanh"
 
 #: camlibs/canon/library.c:1390 camlibs/canon/library.c:1505
 msgid ""
-"Could not upload, no free folder name available!\n"
+"Could not upload, no free folder name available! "
 "999CANON folder name exists and has an AUT_9999.JPG picture in it."
 msgstr ""
-"Không thể tải lên, không có tên thư mục còn trống.\n"
+"Không thể tải lên, không có tên thư mục còn trống. "
 "Tên thư mục 999CANON tồn tại và chứa một ảnh AUT_9999.JPG."
 
 #: camlibs/canon/library.c:1412 camlibs/canon/library.c:1525
@@ -1926,12 +1926,12 @@ msgstr ""
 
 #: camlibs/gsmart300/library.c:210 camlibs/spca50x/library.c:566
 #, c-format
-msgid "Unsupported port type: %d. This driver only works with USB cameras.\n"
-msgstr "Không hỗ trợ kiểu cổng: %d. Trình điều khiển này chỉ chạy được với máy ảnh kiểu USB.\n"
+msgid "Unsupported port type: %d. This driver only works with USB cameras."
+msgstr "Không hỗ trợ kiểu cổng: %d. Trình điều khiển này chỉ chạy được với máy ảnh kiểu USB."
 
 #: camlibs/gsmart300/library.c:227 camlibs/spca50x/library.c:624
-msgid "Could not reset camera.\n"
-msgstr "Không thể đặt lại máy ảnh.\n"
+msgid "Could not reset camera."
+msgstr "Không thể đặt lại máy ảnh."
 
 #: camlibs/gsmart300/library.c:335 camlibs/spca50x/library.c:504
 #, c-format

@@ -197,7 +197,7 @@ camera_get_config (Camera *camera, CameraWidget **window, GPContext *context)
 	case DC210_FILE_1152:
 	  gp_widget_set_value (widget, _("1152 x 864")); break;
 	default:
-	  DC210_DEBUG("Undefined value for file resolution.\n"); break;
+	  DC210_DEBUG("Undefined value for file resolution."); break;
 	};
 	gp_widget_get_value (widget, &wvalue);
 
@@ -455,7 +455,7 @@ camera_set_config (Camera *camera, CameraWidget *window, GPContext *context)
 
 static int camera_capture (Camera *camera, CameraCaptureType type, CameraFilePath *path, GPContext *context) {
 	if (type && type != GP_CAPTURE_IMAGE){
-		DC210_DEBUG("Unsupported action 0x%.2X\n", type);
+		DC210_DEBUG("Unsupported action 0x%.2X", type);
 		return (GP_ERROR_NOT_SUPPORTED);
 	};
 
@@ -615,7 +615,7 @@ static int camera_summary (Camera *camera, CameraText *summary, GPContext *conte
 		strcat(summary_string, buff);
 
 	} else {
-		DC210_DEBUG("Couldn't get summary for camera\n");
+		DC210_DEBUG("Couldn't get summary for camera");
 	};
 
 	strcpy(summary->text, summary_string);
@@ -654,7 +654,7 @@ static CameraFilesystemFuncs fsfuncs = {
 
 int camera_init (Camera *camera, GPContext *context) {
 
-	DC210_DEBUG("Initializing camera.\n");
+	DC210_DEBUG("Initializing camera.");
 
 	/* First, set up all the function pointers */
 	camera->functions->get_config = camera_get_config;

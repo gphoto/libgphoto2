@@ -700,10 +700,10 @@ msgstr "تعذر الحصول على حرف محرك فلاش"
 
 #: camlibs/canon/library.c:1371 camlibs/canon/library.c:1486
 msgid ""
-"Could not upload, no free folder name available!\n"
+"Could not upload, no free folder name available! "
 "999CANON folder name exists and has an AUT_9999.JPG picture in it."
 msgstr ""
-"تعذر الرفع، لا يوجد اسم مجلد حر متاح!\n"
+"تعذر الرفع، لا يوجد اسم مجلد حر متاح! "
 "اسم المجلد 999CANON موجود بالفعل وبه صورة باسم AUT_9999.JPG."
 
 #: camlibs/canon/library.c:1393 camlibs/canon/library.c:1506
@@ -2077,12 +2077,12 @@ msgstr ""
 
 #: camlibs/gsmart300/library.c:194 camlibs/spca50x/library.c:561
 #, c-format
-msgid "Unsupported port type: %d. This driver only works with USB cameras.\n"
-msgstr "نوع منفذ غير مدعوم: %d. هذا التعريف يعمل فقط مع كاميرات USB.\n"
+msgid "Unsupported port type: %d. This driver only works with USB cameras."
+msgstr "نوع منفذ غير مدعوم: %d. هذا التعريف يعمل فقط مع كاميرات USB."
 
 #: camlibs/gsmart300/library.c:211 camlibs/spca50x/library.c:618
-msgid "Could not reset camera.\n"
-msgstr "تعذر إعادة ضبط الكاميرا.\n"
+msgid "Could not reset camera."
+msgstr "تعذر إعادة ضبط الكاميرا."
 
 #: camlibs/gsmart300/library.c:317 camlibs/spca50x/library.c:499
 #, c-format

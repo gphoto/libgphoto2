@@ -106,7 +106,7 @@ digi_get_comp_ratio (CameraPrivateLibrary *priv, int entry)
 	case 0x56:
 	case 0x72: return 0;
 	default:
-		GP_DEBUG ("Your camera has unknown resolution settings.\n");
+		GP_DEBUG ("Your camera has unknown resolution settings.");
 			return GP_ERROR;
 	}
 }
@@ -135,7 +135,7 @@ digi_get_picture_width (CameraPrivateLibrary *priv, int entry)
 	case 0x56:
 	case 0x76: return 640;
 	default:
-		GP_DEBUG ("Your pictures have unknown width.\n");
+		GP_DEBUG ("Your pictures have unknown width.");
 			return 0;
 	}
 }
@@ -201,30 +201,30 @@ int digi_delete_all     (GPPort *port, CameraPrivateLibrary *priv)
 	unsigned char *junk=NULL;
 
 	num_pics = priv->nb_entries;
-	GP_DEBUG("number of entries is %i\n", num_pics);
+	GP_DEBUG("number of entries is %i", num_pics);
 	digi_reset (port);
 	digi_reset (port);
 	if(!num_pics) {
-		GP_DEBUG("Camera is already empty!\n");
+		GP_DEBUG("Camera is already empty!");
 		return GP_OK;
 	}
 	SQWRITE (port, 0x0c, 0x1440, 0x110f, NULL, 0);
 	if ((gp_port_read(port, (char *)get_size, 0x50)!=0x50)) {
-		GP_DEBUG("Error in reading data\n");
+		GP_DEBUG("Error in reading data");
 		return GP_ERROR;
 	}
-	GP_DEBUG("get_size[0x40] = 0x%x\n", get_size[0x40]);
+	GP_DEBUG("get_size[0x40] = 0x%x", get_size[0x40]);
 	size = get_size[0x40]|(get_size[0x41]<<8)|(get_size[0x42]<<16)|
 						(get_size[0x43]<<24);
-	GP_DEBUG("size = 0x%x\n", size);
+	GP_DEBUG("size = 0x%x", size);
 	if(size <= 0xff) {
-		GP_DEBUG("No size to read. This will not work.\n");
+		GP_DEBUG("No size to read. This will not work.");
 		digi_reset(port);
 		return GP_OK;
 	}
 	junk = malloc(size);
 	if(! junk) {
-		GP_DEBUG("allocation of junk space failed\n");
+		GP_DEBUG("allocation of junk space failed");
 		return GP_ERROR_NO_MEMORY;
 	}
 	gp_port_read(port, (char *)junk, size);

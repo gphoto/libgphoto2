@@ -267,7 +267,7 @@ mesa_version( GPPort *port, char *version_string)
 	}
 
 	GP_DEBUG(
-	 "mesa_version: %02x:%02x:%02x\n", r[0], r[1], r[2] );
+	 "mesa_version: %02x:%02x:%02x", r[0], r[1], r[2] );
 	sprintf(v, "%2x.%02x%c", r[1], r[0], r[2]);
 	/* highest byte must be < MESA_VERSION_SZ */
 	return GP_OK;

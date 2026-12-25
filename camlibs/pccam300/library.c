@@ -267,7 +267,7 @@ camera_init (Camera *camera, GPContext *context)
 
 	camera->functions->summary = camera_summary;
 	camera->functions->about = camera_about;
-	gp_log (GP_LOG_DEBUG, "pccam 300", "Initializing the camera\n");
+	gp_log (GP_LOG_DEBUG, "pccam 300", "Initializing the camera");
 	switch (camera->port->type) {
 		case GP_PORT_USB:
 			ret = gp_port_get_settings (camera->port, &settings);

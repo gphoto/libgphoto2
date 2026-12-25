@@ -71,7 +71,7 @@ spca50x_detect_storage_type (CameraPrivateLibrary *lib)
 	if (buf[0]) lib->storage_media_mask |= SPCA50X_SDRAM;
 	if (buf[1]) lib->storage_media_mask |= SPCA50X_FLASH;
 	if (buf[2]) lib->storage_media_mask |= SPCA50X_CARD;
-	GP_DEBUG("SPCA50x: has_sdram: 0x%x has_flash 0x%x has_card: 0x%x\n",
+	GP_DEBUG("SPCA50x: has_sdram: 0x%x has_flash 0x%x has_card: 0x%x",
 			buf[0], buf[1], buf[2]);
 
 	return GP_OK;

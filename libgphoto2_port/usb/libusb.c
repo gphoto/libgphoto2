@@ -987,9 +987,9 @@ gp_port_usb_match_mtp_device(struct usb_device *dev,int *configno, int *interfac
 					if (ret < 3)
 						continue;
 					if (strcmp((char *) buf, "MTP") == 0) {
-						GP_LOG_D ("Configuration %d, interface %d, altsetting %d:\n", i, j, k);
-						GP_LOG_D ("   Interface description contains the string \"MTP\"\n");
-						GP_LOG_D ("   Device recognized as MTP, no further probing.\n");
+						GP_LOG_D ("Configuration %d, interface %d, altsetting %d:", i, j, k);
+						GP_LOG_D ("   Interface description contains the string \"MTP\"");
+						GP_LOG_D ("   Device recognized as MTP, no further probing.");
 						goto found;
 					}
 				}
@@ -1005,27 +1005,27 @@ gp_port_usb_match_mtp_device(struct usb_device *dev,int *configno, int *interfac
 	cmd = buf[16];
 	ret = usb_control_msg (devh, USB_ENDPOINT_IN|USB_RECIP_DEVICE|USB_TYPE_VENDOR, cmd, 0, 4, buf, sizeof(buf), 1000);
 	if (ret == -1) {
-		GP_LOG_E ("control message says %d\n", ret);
+		GP_LOG_E ("control message says %d", ret);
 		goto errout;
 	}
 	if (buf[0] != 0x28) {
-		GP_LOG_E ("ret is %d, buf[0] is %x\n", ret, buf[0]);
+		GP_LOG_E ("ret is %d, buf[0] is %x", ret, buf[0]);
 		goto errout;
 	}
 	if (ret > 0) GP_LOG_DATA (buf, ret, "get_MS_ExtDesc");
 	if ((buf[0x12] != 'M') || (buf[0x13] != 'T') || (buf[0x14] != 'P')) {
-		GP_LOG_E ("buf at 0x12 is %02x%02x%02x\n", buf[0x12], buf[0x13], buf[0x14]);
+		GP_LOG_E ("buf at 0x12 is %02x%02x%02x", buf[0x12], buf[0x13], buf[0x14]);
 		goto errout;
 	}
 	ret = usb_control_msg (devh, USB_ENDPOINT_IN|USB_RECIP_DEVICE|USB_TYPE_VENDOR, cmd, 0, 5, buf, sizeof(buf), 1000);
 	if (ret == -1) goto errout;
 	if (buf[0] != 0x28) {
-		GP_LOG_E ("ret is %d, buf[0] is %x\n", ret, buf[0]);
+		GP_LOG_E ("ret is %d, buf[0] is %x", ret, buf[0]);
 		goto errout;
 	}
 	if (ret > 0) GP_LOG_DATA (buf, ret, "get_MS_ExtProp");
 	if ((buf[0x12] != 'M') || (buf[0x13] != 'T') || (buf[0x14] != 'P')) {
-		GP_LOG_E ("buf at 0x12 is %02x%02x%02x\n", buf[0x12], buf[0x13], buf[0x14]);
+		GP_LOG_E ("buf at 0x12 is %02x%02x%02x", buf[0x12], buf[0x13], buf[0x14]);
 		goto errout;
 	}
 
@@ -1035,19 +1035,19 @@ found:
 	/* Now chose a nice interface for us to use ... Just take the first. */
 
 	if (dev->descriptor.bNumConfigurations > 1)
-		GP_LOG_E ("The device has %d configurations!\n", dev->descriptor.bNumConfigurations);
+		GP_LOG_E ("The device has %d configurations!", dev->descriptor.bNumConfigurations);
 	for (i = 0; i < dev->descriptor.bNumConfigurations; i++) {
 		struct usb_config_descriptor *config =
 			&dev->config[i];
 
 		if (config->bNumInterfaces > 1)
-			GP_LOG_E ("The configuration has %d interfaces!\n", config->bNumInterfaces);
+			GP_LOG_E ("The configuration has %d interfaces!", config->bNumInterfaces);
 		for (i1 = 0; i1 < config->bNumInterfaces; i1++) {
 			struct usb_interface *interface =
 				&config->interface[i1];
 
 			if (interface->num_altsetting > 1)
-				GP_LOG_E ("The interface has %d altsettings!\n", interface->num_altsetting);
+				GP_LOG_E ("The interface has %d altsettings!", interface->num_altsetting);
 			for (i2 = 0; i2 < interface->num_altsetting; i2++) {
 				*configno = i;
 				*interfaceno = i1;

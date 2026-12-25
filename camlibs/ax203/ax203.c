@@ -1485,7 +1485,7 @@ retry:
 		hole_size = used_mem[i].address - prev_end;
 		if (hole_size)
 			GP_DEBUG ("found a hole at: %08x, of %d bytes "
-				  "(need %d)\n", prev_end, hole_size, size);
+				  "(need %d)", prev_end, hole_size, size);
 		if (hole_size >= size) {
 			/* bingo we have a large enough hole */
 			fileinfo.address = prev_end;
@@ -1675,7 +1675,7 @@ ax203_commit_block_64k_at_once(Camera *camera, int bss)
 		if (i != checksum) {
 			gp_log (GP_LOG_ERROR, "ax203",
 				"checksum mismatch after programming "
-				"expected %04x, got %04x\n", checksum, i);
+				"expected %04x, got %04x", checksum, i);
 			return GP_ERROR_IO;
 		}
 	}

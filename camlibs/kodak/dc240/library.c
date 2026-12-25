@@ -220,11 +220,11 @@ static int dc240_wait_for_completion (Camera *camera) {
 	retval = dc240_packet_read(camera, p, 1);
 	switch (retval) {
 	case GP_ERROR:
-	    GP_DEBUG ("GP_ERROR\n");
+	    GP_DEBUG ("GP_ERROR");
 	    return (GP_ERROR);
 	    break;
 	case GP_ERROR_TIMEOUT:
-	    GP_DEBUG ("GP_ERROR_TIMEOUT\n");
+	    GP_DEBUG ("GP_ERROR_TIMEOUT");
 	    /* in busy state, GP_ERROR_IO_READ can happened */
 	    break;
 	default:
@@ -403,17 +403,17 @@ int dc240_open (Camera *camera)
     int retval = GP_OK;
     unsigned char *p = dc240_packet_new(0x96);
 
-    GP_DEBUG ("dc240_open\n");
+    GP_DEBUG ("dc240_open");
 
     retval = dc240_packet_write(camera, p, 8, 1);
     if (retval != GP_OK) {
-	GP_DEBUG ("dc240_open: write returned %d\n", retval);
+	GP_DEBUG ("dc240_open: write returned %d", retval);
 	goto fail;
     }
 
     retval = dc240_wait_for_completion(camera);
     if (retval < GP_OK) {
-	GP_DEBUG ("dc240_open: wait returned %d\n", retval);
+	GP_DEBUG ("dc240_open: wait returned %d", retval);
 	goto fail;
     }
 
@@ -472,7 +472,7 @@ int dc240_set_speed (Camera *camera, int speed)
     unsigned char *p = dc240_packet_new(0x41);
     gp_port_settings settings;
 
-    GP_DEBUG ("dc240_set_speed\n");
+    GP_DEBUG ("dc240_set_speed");
 
     gp_port_get_settings(camera->port, &settings);
 
@@ -615,11 +615,11 @@ static int dc240_load_status_data_to_table (const unsigned char *fdata, DC240Sta
 {
     if (fdata [0] != 0x01)
 	return GP_ERROR;
-    GP_DEBUG ("Camera Type = %d, %s\n", fdata[1], dc240_convert_type_to_camera (fdata[1]));
+    GP_DEBUG ("Camera Type = %d, %s", fdata[1], dc240_convert_type_to_camera (fdata[1]));
     table->cameraType = fdata[1];
     table->fwVersInt = fdata[2];
     table->fwVersDec = fdata[3];
-    GP_DEBUG ("Firmware version = %d, %d\n", fdata[2], fdata[3]);
+    GP_DEBUG ("Firmware version = %d, %d", fdata[2], fdata[3]);
     table->romVers32Int = fdata[4];
     table->romVers32Dec = fdata[5];
     table->romVers8Int = fdata[6];
@@ -688,7 +688,7 @@ int dc240_get_status (Camera *camera, DC240StatusTable *table, GPContext *contex
     int size = 256;
 
     gp_file_new (&file);
-    GP_DEBUG ("enter dc240_get_status() \n");
+    GP_DEBUG ("enter dc240_get_status()");
     retval = dc240_packet_exchange(camera, file, p, NULL, &size, 256, context);
 
     if (retval == GP_OK) {

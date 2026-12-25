@@ -469,10 +469,10 @@ msgstr "Ezin izan da flash unitatearen letra lortu"
 
 #: camlibs/canon/library.c:1305 camlibs/canon/library.c:1418
 msgid ""
-"Could not upload, no free folder name available!\n"
+"Could not upload, no free folder name available! "
 "999CANON folder name exists and has an AUT_9999.JPG picture in it."
 msgstr ""
-"Ezin izan da kargatu, karpeta-izenik ez dago erabilgarri!\n"
+"Ezin izan da kargatu, karpeta-izenik ez dago erabilgarri! "
 "999CANON karpeta-izena badago eta AUT_9999.JPG argazkia du barruan."
 
 #: camlibs/canon/library.c:1327 camlibs/canon/library.c:1438
@@ -1736,14 +1736,14 @@ msgstr ""
 
 #: camlibs/gsmart300/library.c:207 camlibs/spca50x/library.c:573
 #, c-format
-msgid "Unsupported port type: %d. This driver only works with USB cameras.\n"
+msgid "Unsupported port type: %d. This driver only works with USB cameras."
 msgstr ""
 "Onartzen ez den ataka-mota: %d. Kontrolatzaile honek USB kamerekin baino ez "
-"du funtzionatzen.\n"
+"du funtzionatzen."
 
 #: camlibs/gsmart300/library.c:224 camlibs/spca50x/library.c:631
-msgid "Could not reset camera.\n"
-msgstr "Ezin izan da kamera berrezarri.\n"
+msgid "Could not reset camera."
+msgstr "Ezin izan da kamera berrezarri."
 
 #: camlibs/gsmart300/library.c:343 camlibs/spca50x/library.c:511
 #, fuzzy, c-format

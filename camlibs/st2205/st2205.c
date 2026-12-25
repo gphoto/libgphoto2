@@ -504,7 +504,7 @@ st2205_read_raw_file(Camera *camera, int idx, unsigned char **raw)
 	}
 	entry.address = le32toh(entry.address);
 
-	GP_DEBUG ("file: %d start at: %08x\n", idx, entry.address);
+	GP_DEBUG ("file: %d start at: %08x", idx, entry.address);
 
 	if (camera->pl->compressed) {
 		CHECK (st2205_read_mem (camera, entry.address,
@@ -532,7 +532,7 @@ st2205_read_raw_file(Camera *camera, int idx, unsigned char **raw)
 			return GP_ERROR_CORRUPTED_DATA;
 		}
 
-		GP_DEBUG ("file: %d header read, size: %dx%d, length: %d bytes\n",
+		GP_DEBUG ("file: %d header read, size: %dx%d, length: %d bytes",
 			  idx, header.width, header.height, header.length);
 
 		size = header.length + sizeof (header);
@@ -633,7 +633,7 @@ st2205_real_write_file(Camera *camera,
 			if (entry.present) {
 				int hole_size = start - hole_start;
 				GP_DEBUG ("found a hole at: %08x, of %d bytes "
-					  "(need %d)\n", hole_start, hole_size,
+					  "(need %d)", hole_start, hole_size,
 					  size);
 				if (hole_size < size) {
 					/* Too small, start searching

@@ -63,7 +63,7 @@ st2205_decode_block(CameraPrivateLibrary *pl, unsigned char *src,
 	uv_corr[1] = src[3] & 0x80;
 
 	if (src_length != (4 + (uv_corr[0]? 10:2) + (uv_corr[1]? 10:2) + 40)) {
-		GP_DEBUG ("src_length: %d, u_corr: %x v_corr: %x\n",
+		GP_DEBUG ("src_length: %d, u_corr: %x v_corr: %x",
 			  src_length, uv_corr[0], uv_corr[1]);
 		gp_log (GP_LOG_ERROR, "st2205", "invalid block length");
 		return GP_ERROR_CORRUPTED_DATA;

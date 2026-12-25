@@ -37,7 +37,7 @@
 int
 jl2005a_init (Camera *camera, GPPort *port, CameraPrivateLibrary *priv)
 {
-	GP_DEBUG("Running jl2005a_init\n");
+	GP_DEBUG("Running jl2005a_init");
 
 	jl2005a_shortquery(port, 0x0d); 	/* Supposed to get 0x08 */
 	jl2005a_shortquery(port, 0x1c);		/* Supposed to get 0x01 */
@@ -51,7 +51,7 @@ jl2005a_init (Camera *camera, GPPort *port, CameraPrivateLibrary *priv)
 	gp_port_write (port, "\xa1\x00", 2);
 	priv->nb_entries = jl2005a_shortquery(port, 0x0a)&0xff;
 	/* Number of pix returned here */
-	GP_DEBUG("%d entries in the camera\n", priv->nb_entries);
+	GP_DEBUG("%d entries in the camera", priv->nb_entries);
 	return jl2005a_shortquery(port, 0x1d);	/* Should get 0, same as GP_OK */
 }
 
@@ -63,22 +63,22 @@ jl2005a_get_pic_data_size (GPPort *port, int n)
 	char response=0;
 	command[0] = 0xa1;
 	command[1] = (char)(n&0xff);
-	GP_DEBUG("Getting photo data size\n");
+	GP_DEBUG("Getting photo data size");
 	gp_port_write (port, "\xab\x00", 2);
 	gp_port_write (port, command, 2);
 	gp_port_write (port, "\xab\x00", 2);
 	gp_port_write (port, "\xa2\x0b", 2);
 	jl2005a_shortquery(port, 0x1d);
 	size = response&0xff;
-	GP_DEBUG("size = 0x%x\n", size);
+	GP_DEBUG("size = 0x%x", size);
 	response = (jl2005a_read_info_byte(port, 1) )&0xff;
 	size = ((response&0xff) << 8)| size;
-	GP_DEBUG("size = 0x%x\n", size);
+	GP_DEBUG("size = 0x%x", size);
 	response = (jl2005a_read_info_byte(port, 2 ))&0xff;
 	size = ((response&0xff)<<16)|size;
 	if (size == 0x3100)
 		size += 0x80;
-	GP_DEBUG("size = 0x%x\n", size);
+	GP_DEBUG("size = 0x%x", size);
 	return (size);
 }
 
@@ -112,7 +112,7 @@ set_usb_in_endpoint	(Camera *camera, int inep)
 	GPPortSettings settings;
 	gp_port_get_settings ( camera ->port, &settings);
 	settings.usb.inep = inep;
-	GP_DEBUG("inep reset to %02X\n", inep);
+	GP_DEBUG("inep reset to %02X", inep);
 	return gp_port_set_settings ( camera ->port, settings);
 }
 

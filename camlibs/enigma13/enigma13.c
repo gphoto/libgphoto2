@@ -85,7 +85,7 @@ static int enigma13_detect_storage_type (Camera *camera)
 	{
 		CHECK (gp_port_usb_msg_read (camera->port, 0x28, 0x0000, i, &buf[i], 0x01));
 	}
-	gp_log(GP_LOG_DEBUG, "enigma13","Camera storage information sdram: 0x%x flash 0x%x card: 0x%x\n"
+	gp_log(GP_LOG_DEBUG, "enigma13","Camera storage information sdram: 0x%x flash 0x%x card: 0x%x"
 			, buf[0], buf[1], buf[2]);
 	return GP_OK;
 }

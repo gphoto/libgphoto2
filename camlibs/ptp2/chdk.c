@@ -526,7 +526,7 @@ return false,'already in rec'\n\
 ";
 
 	ret = chdk_generic_script_run (params, lua, &table, &retint, context);
-	if(table) GP_LOG_D("table returned: %s\n", table);
+	if(table) GP_LOG_D("table returned: %s", table);
 	free(table);
 	return ret;
 }
@@ -553,7 +553,7 @@ end\n\
 return false,'already in play'\n\
 ";
 	ret = chdk_generic_script_run (params, lua, &table, &retint, context);
-	if(table) GP_LOG_D("table returned: %s\n", table);
+	if(table) GP_LOG_D("table returned: %s", table);
 	free(table);
 
 	return ret;
@@ -1210,7 +1210,7 @@ chdk_camera_capture (Camera *camera, CameraCaptureType type, CameraFilePath *pat
 	if (ret != GP_OK) return ret;
 
 	ret = chdk_generic_script_run (params, luascript, &table, &retint, context);
-	GP_LOG_D("rlib_shoot returned table %s, retint %d\n", table, retint);
+	GP_LOG_D("rlib_shoot returned table %s, retint %d", table, retint);
 	s = strstr(table, "exp=");
 	if (s) {
 		int exp;
@@ -1221,7 +1221,7 @@ chdk_camera_capture (Camera *camera, CameraCaptureType type, CameraFilePath *pat
 			sprintf(path->name,"IMG_%04d.JPG", exp);
 		}
 	} else {
-		GP_LOG_E("no exp=nr found?\n");
+		GP_LOG_E("no exp=nr found?");
 		ret = GP_ERROR;
 	}
 	s = strstr(table, "dir=\"A");
