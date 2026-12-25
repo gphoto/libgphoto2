@@ -61,9 +61,9 @@ mdc800_sendInitialCommand (Camera *camera, unsigned char* answer)
 			printCoreNote("RS232 Baudrate probed at %d.\n", baud_rates[rate]);
 			return GP_OK;
 		}
-		printCoreError("Probing RS232 Baudrate with %d fails.\n", baud_rates[rate]);
+		GP_LOG_E ("Probing RS232 Baudrate with %d fails.", baud_rates[rate]);
 	}
-	printCoreError ("Probing failed completely.\n");
+	GP_LOG_E ("Probing failed completely.");
 	return GP_ERROR_IO;
 }
 
@@ -93,7 +93,7 @@ int mdc800_openCamera (Camera *camera)
 	ret = mdc800_sendInitialCommand(camera,answer);
 	if (ret != GP_OK)
 	{
-		printCoreError ("(mdc800_openCamera) can't send initial command.\n");
+		GP_LOG_E ("can't send initial command.");
 		return ret;
 	}
 	printCoreNote ("Firmware info (last 5 Bytes) : ");
@@ -104,7 +104,7 @@ int mdc800_openCamera (Camera *camera)
 	camera->pl->memory_source=-1;
 	ret = mdc800_setDefaultStorageSource(camera);
 	if (ret != GP_OK) {
-		printCoreError ("(mdc800_openCamera) can't set Storage Source.\n");
+		GP_LOG_E ("can't set Storage Source.");
 		return ret;
 	}
 	return GP_OK;
@@ -151,21 +151,21 @@ int mdc800_changespeed (Camera *camera,int new)
 	ret = mdc800_io_sendCommand(camera->port,COMMAND_CHANGE_RS232_BAUD_RATE,new,oldrate,0,0,0);
 	if (ret != GP_OK)
 	{
-		printCoreError ("(mdc800_changespeed) can't send first command.\n");
+		GP_LOG_E ("can't send first command.");
 		return GP_ERROR_IO;
 	}
 	settings.serial.speed = baud_rate[new];
 	ret = gp_port_set_settings(camera->port,settings);
 	if (ret != GP_OK)
 	{
-		printCoreError ("(mdc800_changespeed) Changing Baudrate fails.\n");
+		GP_LOG_E ("Changing Baudrate fails.");
 		return ret;
 	}
 	/* Second Command */
 	ret = mdc800_io_sendCommand(camera->port,COMMAND_CHANGE_RS232_BAUD_RATE,new,new,0,0,0);
 	if (ret != GP_OK)
 	{
-		printCoreError ("(mdc800_changespeed) can't send second command.\n");
+		GP_LOG_E ("can't send second command.");
 		return ret;
 	}
 	printCoreNote ("Set Baudrate to %d\n", baud_rate[new]);
@@ -222,7 +222,7 @@ int mdc800_getThumbnail (Camera *camera,int index, void **data, int *size)
 	ret = mdc800_io_sendCommand(camera->port,COMMAND_GET_THUMBNAIL,index/100,(index%100)/10,index%10,*data,4096);
 	if (ret != GP_OK)
 	{
-		printCoreError ("(mdc800_getThumbNail) can't get Thumbnail.\n");
+		GP_LOG_E ("can't get Thumbnail.");
 		return ret;
 	}
 	mdc800_correctImageData(*data,1,0,camera->pl->memory_source == 1);
@@ -245,13 +245,13 @@ int mdc800_getImage (Camera *camera, int nr, void **data, int *size)
 
 	ret = mdc800_setTarget (camera,1);
 	if (GP_OK != ret) {
-		printCoreError ("(mdc800_getImage) can't set Target. \n");
+		GP_LOG_E ("can't set Target.");
 		return ret;
 	}
 	ret = mdc800_io_sendCommand(camera->port,COMMAND_GET_IMAGE_SIZE,nr/100,(nr%100)/10,nr%10,buffer,3);
 	if (ret != GP_OK)
 	{
-		printCoreError ("(mdc800_getImage) request for Imagesize of %i fails.\n",nr);
+		GP_LOG_E ("request for Imagesize of %i fails.",nr);
 		return ret;
 	}
 
@@ -283,7 +283,7 @@ int mdc800_getImage (Camera *camera, int nr, void **data, int *size)
 	*data = malloc(imagesize);
 	ret = mdc800_io_sendCommand(camera->port,COMMAND_GET_IMAGE,nr/100,(nr%100)/10,nr%10,*data,imagesize);
 	if (ret != GP_OK) {
-		printCoreError ("(mdc800_getImage) request fails for Image %i.\n",nr);
+		GP_LOG_E ("request fails for Image %i.",nr);
 		return 0;
 	}
 	mdc800_correctImageData(*data,imagequality == -1,imagequality,camera->pl->memory_source == 1);
@@ -310,7 +310,7 @@ int mdc800_getSystemStatus (Camera *camera)
 	}
 	if (ret!=GP_OK)
 	{
-		printCoreError ("(mdc800_getSystemStatus) request fails.\n");
+		GP_LOG_E ("request fails.");
 		return ret;
 	}
 	fprintf(stderr,"mdc800_getSystemStatus leaving.\n");
@@ -326,7 +326,7 @@ int mdc800_isCFCardPresent(Camera *camera)
 		return ((camera->pl->system_flags[0]&1) == 0);
 	else
 	{
-		printCoreError ("(mdc800_isCFCardPresent) detection fails.\n");
+		GP_LOG_E ("detection fails.");
 		return 0;
 	}
 }
@@ -408,11 +408,11 @@ int mdc800_setStorageSource (Camera *camera,int flag)
 	{
 		if (flag)
 		{
-			printCoreError ("Can't set InternalMemory as Input!\n");
+			GP_LOG_E ("Can't set InternalMemory as Input!");
 		}
 		else
 		{
-			printCoreError ("Can't set FlashCard as Input!\n");
+			GP_LOG_E ("Can't set FlashCard as Input!");
 		}
 		return ret;
 	}
@@ -453,7 +453,7 @@ int mdc800_setDefaultStorageSource (Camera *camera)
 	ret=mdc800_setStorageSource (camera,source);
 	if (ret!=GP_OK)
 	{
-		printCoreError ("(mdc800_setDefaultStorageSource) Setting Storage Source fails\n");
+		GP_LOG_E ("Setting Storage Source fails");
 		return ret;
 	}
 	return GP_OK;
@@ -491,7 +491,7 @@ int mdc800_setMode (Camera *camera,int m)
 			ret = mdc800_io_sendCommand(camera->port,COMMAND_SET_CAMERA_MODE,0,0,0,0,0);
 			if (ret != GP_OK)
 			{
-				printCoreError ("(mdc800_setMode) setting Camera Mode fails\n");
+				GP_LOG_E ("setting Camera Mode fails");
 				return ret;
 			}
 			if (last != m)
@@ -502,7 +502,7 @@ int mdc800_setMode (Camera *camera,int m)
 			ret = mdc800_io_sendCommand(camera->port,COMMAND_SET_PLAYBACK_MODE,0,0,0,0,0);
 			if (ret != GP_OK)
 			{
-				printCoreError ("(mdc800_setMode) setting Playback Mode fails\n");
+				GP_LOG_E ("setting Playback Mode fails");
 				return ret;
 			}
 			if (last != m)
@@ -543,7 +543,7 @@ int mdc800_setFlashLight (Camera* camera,int value)
 	ret = mdc800_io_sendCommand(camera->port,command,redeye_flag,0,0,0,0);
 	if (ret != GP_OK)
 	{
-		printCoreError ("(mdc800_setFlashLight) sending command fails.\n");
+		GP_LOG_E ("sending command fails.");
 		return ret;
 	}
 	printCoreNote ("%s", mdc800_getFlashLightString(value));
@@ -592,7 +592,7 @@ int mdc800_enableLCD (Camera*camera,int enable)
 	ret = mdc800_io_sendCommand (camera->port,command,0,0,0,0,0);
 	if (ret!=GP_OK)
 	{
-		printCoreError ("(mdc800_enableLCD) can't enable/disable LCD\n");
+		GP_LOG_E ("can't enable/disable LCD");
 		return ret;
 	}
 	if (enable)
@@ -617,14 +617,14 @@ int mdc800_playbackImage (Camera *camera,int nr )
 	ret = mdc800_getMode (camera);
 	if (ret != GP_OK)
 	{
-		printCoreError ("(mdc800_showImage) camera must be in Playback Mode !");
+		GP_LOG_E ("camera must be in Playback Mode!");
 		return ret;
 	}
 
 	ret = mdc800_io_sendCommand (camera->port,COMMAND_PLAYBACK_IMAGE,nr/100,(nr%100)/10,nr%10,0,0);
 	if (ret!=GP_OK)
 	{
-		printCoreError ("(mdc800_showImage) can't playback Image %i \n",nr);
+		GP_LOG_E ("can't playback Image %i",nr);
 		return ret;
 	}
 	return GP_OK;
@@ -645,7 +645,7 @@ int mdc800_getRemainFreeImageCount (Camera *camera,int* h,int* s,int *e)
 	ret = mdc800_io_sendCommand (camera->port,COMMAND_GET_REMAIN_FREE_IMAGE_COUNT,0,0,0,data,6);
 	if (ret != GP_OK)
 	{
-		printCoreError ("(mdc800_getRemainFreeImageCount) Error sending Command.\n");
+		GP_LOG_E ("Error sending Command.");
 		return ret;
 	}
 
@@ -669,7 +669,7 @@ int mdc800_getImageQuality (Camera *camera, unsigned char *retval)
 	ret = mdc800_io_sendCommand (camera->port,COMMAND_GET_IMAGE_QUALITY,0,0,0,retval,1);
 	if (ret!=GP_OK)
 	{
-		printCoreError ("(mdc800_getImageQuality) fails.\n");
+		GP_LOG_E ("getting the image quality fails.");
 		return ret;
 	}
 	return GP_OK;
@@ -714,7 +714,7 @@ int mdc800_getWBandExposure (Camera *camera,int* exp, int* wb)
 		(*wb)= retval[1-toggle];
 		return 1;
 	}
-	printCoreError ("(mdc800_getWBandExposure) fails.\n");
+	GP_LOG_E ("getting the white balance and exposure fails.");
 	return 0;
 }
 
@@ -773,14 +773,14 @@ int mdc800_number_of_pictures (Camera *camera, int *nrofpics)
 	ret= mdc800_setTarget (camera, 1);
 	if (ret != GP_OK)
 	{
-		printAPIError ("(mdc800_number_of_pictures) can't set Target\n");
+		GP_LOG_E ("can't set Target");
 		return ret;
 	}
 
 /*
 	if (!mdc800_setMode (1))
 	{
-		printError ("(mdc800_number_of_pictures) can't set Mode\n");
+		GP_LOG_E ("can't set Mode");
 		mdc800_close ();
 		return 0;
 	}
@@ -789,7 +789,7 @@ int mdc800_number_of_pictures (Camera *camera, int *nrofpics)
 	ret = mdc800_io_sendCommand(camera->port,COMMAND_GET_NUM_IMAGES,0,0,0,answer,2);
 	if (ret != GP_OK)
 	{
-		printAPIError ("(mdc800_getNumberOfImages) request Number of Pictures fails.\n");
+		GP_LOG_E ("request Number of Pictures fails.");
 		return ret;
 	}
 	*nrofpics=answer[0]*256+answer [1];
