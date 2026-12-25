@@ -1610,7 +1610,7 @@ ptp_panasonic_getdevicepropertysize (PTPParams *params, uint32_t propcode)
 	uint32_t propertyCode 		= dtoh32a( (data) + 4 + 6 * 4 );
 	if (size < headerLength * 4 + 2 * 4) goto error;
 
-	ptp_debug(params, "header: %u, code: %u\n", headerLength, propertyCode);
+	ptp_debug(params, "header: %u, code: %u", headerLength, propertyCode);
 
 	free(data);
 	return PTP_RC_OK;
@@ -3912,16 +3912,16 @@ ptp_canon_eos_getobjectinfoex (
 		unsigned int entrysize;
 
 		if (4 + (xdata - data) > size) {
-			ptp_debug (params, "reading canon FEs run over read data size? (1)\n");
+			ptp_debug (params, "reading canon FEs run over read data size? (1)");
 			goto error;
 		}
 		entrysize = dtoh32a(xdata);
 		if ((entrysize + (xdata-data)) > size) {
-			ptp_debug (params, "reading canon FEs run over read data size? (2)\n");
+			ptp_debug (params, "reading canon FEs run over read data size? (2)");
 			goto error;
 		}
 		if (entrysize < 4 + 48 + 4)  {
-			ptp_debug (params, "%d entry size %d does not match expected 56\n", i, entrysize);
+			ptp_debug (params, "%d entry size %d does not match expected 56", i, entrysize);
 			goto error;
 		}
 		ptp_unpack_Canon_EOS_FE (params, &xdata[4], entrysize - 4, &((*entries)[i]));
@@ -4823,7 +4823,7 @@ ptp_generic_getdevicepropdesc (PTPParams *params, uint32_t propcode, PTPDevicePr
 				}
 			}
 
-			ptp_debug (params, "alpha property 0x%04x not found?\n", propcode);
+			ptp_debug (params, "alpha property 0x%04x not found?", propcode);
 			return PTP_RC_GeneralError;
 		}
 		goto done;
@@ -4835,7 +4835,7 @@ ptp_generic_getdevicepropdesc (PTPParams *params, uint32_t propcode, PTPDevicePr
 
 		dpd_in_cache = ptp_find_dpd_in_cache(params, propcode);
 		if (!dpd_in_cache) {
-			ptp_debug (params, "qx property 0x%04x not found?\n", propcode);
+			ptp_debug (params, "qx property 0x%04x not found?", propcode);
 			return PTP_RC_GeneralError;
 		}
 		goto done;
@@ -10535,7 +10535,7 @@ ptp_find_or_insert_object_in_cache (PTPParams *params, uint32_t handle, PTPObjec
 		else
 			insertat=begin+1;
 	}
-	/*ptp_debug (params, "inserting oid %x at [%x,%x], begin=%d, end=%d, insertat=%d\n", handle, params->objects[begin].oid, params->objects[end].oid, begin, end, insertat);*/
+	/*ptp_debug (params, "inserting oid %x at [%x,%x], begin=%d, end=%d, insertat=%d", handle, params->objects[begin].oid, params->objects[end].oid, begin, end, insertat);*/
 	array_extend_capacity (&params->objects, 1);
 	if (insertat < params->objects.len)
 		memmove (&params->objects.val[insertat+1], &params->objects.val[insertat], (params->objects.len-insertat)*sizeof(PTPObject));
@@ -10559,7 +10559,7 @@ ptp_object_want (PTPParams *params, uint32_t handle, unsigned int want, PTPObjec
 
 	*retob = NULL;
 	if (!handle) {
-		ptp_debug (params, "ptp_object_want: querying handle 0?\n");
+		ptp_debug (params, "ptp_object_want: querying handle 0?");
 		return PTP_RC_GeneralError;
 	}
 	CHECK_PTP_RC(ptp_find_or_insert_object_in_cache (params, handle, &ob));

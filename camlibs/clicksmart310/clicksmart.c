@@ -65,7 +65,7 @@ int clicksmart_init (GPPort *port, CameraPrivateLibrary *priv)
 	unsigned char *buffer;
 	char c = 0;
 
-	GP_DEBUG("Running clicksmart_init\n");
+	GP_DEBUG("Running clicksmart_init");
 
 	CLICKSMART_READ(port, CS_INIT, &c);
 	/* We are supposed to get a response of 0x44 ???*/
@@ -115,7 +115,7 @@ int clicksmart_init (GPPort *port, CameraPrivateLibrary *priv)
 
 	clicksmart_reset(port);
 	free (buffer);
-	GP_DEBUG("Leaving clicksmart_init\n");
+	GP_DEBUG("Leaving clicksmart_init");
 
 	return GP_OK;
 }
@@ -123,7 +123,7 @@ int clicksmart_init (GPPort *port, CameraPrivateLibrary *priv)
 
 int clicksmart_get_res_setting (CameraPrivateLibrary *priv, int n)
 {
-	GP_DEBUG("running clicksmart_get_res_setting for picture %i\n", n+1);
+	GP_DEBUG("running clicksmart_get_res_setting for picture %i", n+1);
 	/*
 	 * QCIF (176x144) returns 1, or if the entry is a clip frame, then 3
 	 * and CIF (352x288) returns 0.
@@ -140,11 +140,11 @@ clicksmart_read_pic_data (CameraPrivateLibrary *priv, GPPort *port,
 	unsigned int size = 0;
 	unsigned int remainder = 0;
 
-	GP_DEBUG("running clicksmart_read_picture_data for picture %i\n", n+1);
+	GP_DEBUG("running clicksmart_read_picture_data for picture %i", n+1);
 
 	CLICKSMART_READ_STATUS (port, &c);
 
-	GP_DEBUG("ClickSmart Read Status at beginning %d\n", c);
+	GP_DEBUG("ClickSmart Read Status at beginning %d", c);
 
 	gp_port_usb_msg_interface_write(port, 6, 0x1fff - n, 1, NULL, 0);
 	c = 0;
@@ -166,19 +166,19 @@ clicksmart_read_pic_data (CameraPrivateLibrary *priv, GPPort *port,
 
 	remainder = size%0x200;
 
-	GP_DEBUG("size:  %x, remainder: %x\n", size, remainder);
+	GP_DEBUG("size:  %x, remainder: %x", size, remainder);
 	*data = calloc(size + 0x100,1);
 	if (!*data) return GP_ERROR;
 	/* Download the data */
 	while (offset < size-remainder) {
-		GP_DEBUG("offset: %x\n", offset);
+		GP_DEBUG("offset: %x", offset);
 		if (gp_port_read(port, (char *)*data + offset, 0x200) < GP_OK)
 			break;
 		offset = offset + 0x200;
 	}
 
 	remainder=((remainder+0xff)/0x100)*0x100;
-	GP_DEBUG("Second remainder: %x\n", remainder);
+	GP_DEBUG("Second remainder: %x", remainder);
 	if (remainder)
 		gp_port_read(port, (char *)*data + offset, remainder);
 

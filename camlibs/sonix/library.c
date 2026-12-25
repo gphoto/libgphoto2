@@ -195,7 +195,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	unsigned char compressed=0;
 	int ret = 0;
 
-	GP_DEBUG ("Downloading pictures!\n");
+	GP_DEBUG ("Downloading pictures!");
 	if(!camera->pl->sonix_init_done)
 		ret = sonix_init(camera->port, camera->pl);
 	if ( ret != GP_OK) {
@@ -227,15 +227,15 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	case 0x0b: avitype = 1;		/* multiframe */
 		/* fallthrough */
 	case 3: w=320; h = 240; break;
-	default:  GP_DEBUG ("Size code unknown\n");
+	default:  GP_DEBUG ("Size code unknown");
 		return (GP_ERROR_NOT_SUPPORTED);
 	}
-	GP_DEBUG( "avitype is %d\n", avitype);
-	GP_DEBUG ("height of picture %i is %i\n", k+1,h);
+	GP_DEBUG( "avitype is %d", avitype);
+	GP_DEBUG ("height of picture %i is %i", k+1,h);
 	rawsize = sonix_read_data_size (camera->port, k);
 	if (rawsize < GP_OK)
 		return rawsize;
-	GP_DEBUG("rawsize = 0x%x = %i\n", rawsize, rawsize);
+	GP_DEBUG("rawsize = 0x%x = %i", rawsize, rawsize);
 	if(rawsize%0x40)
 		buffersize = rawsize - (rawsize%0x40) + 0x40;
 	else
@@ -267,11 +267,11 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 					(p_buf[endpoint-10]==0x00) &&
 					(p_buf[endpoint-9]==0xc4) &&
 					(p_buf[endpoint-8]==0xc4) ) ) {
-				GP_DEBUG("Finished counting frames!\n");
+				GP_DEBUG("Finished counting frames!");
 				break;
 			}
 			if(!numframes) {
-				GP_DEBUG("compression byte is %#02x\n",
+				GP_DEBUG("compression byte is %#02x",
 						p_buf[endpoint-5]);
 				compressed=p_buf[endpoint-5]&1;
 			}
@@ -281,14 +281,14 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 			bytes_used += endpoint;
 			numframes ++;
 		}
-		GP_DEBUG("number of frames is %i\n",numframes);
-		GP_DEBUG("compressed %i\n",compressed);
+		GP_DEBUG("number of frames is %i",numframes);
+		GP_DEBUG("compressed %i",compressed);
 		POST_CODE|=compressed;
-		GP_DEBUG("POST_CODE is %i\n", POST_CODE);
+		GP_DEBUG("POST_CODE is %i", POST_CODE);
 		/* AVI files need separate treatment */
 		if (avitype) {
 			CAM_OFFSET = camera->pl->avi_offset;
-			GP_DEBUG("CAM_OFFSET=%i\n",CAM_OFFSET);
+			GP_DEBUG("CAM_OFFSET=%i",CAM_OFFSET);
 			frame_size = w*h;
 			gp_file_set_mime_type (file, GP_MIME_AVI);
 			frame_data = malloc(frame_size);
@@ -296,16 +296,16 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 				return -1;
 			}
 			size = (numframes)*(3*frame_size+ 8) + 224;
-			GP_DEBUG("size = %i\n", size);
+			GP_DEBUG("size = %i", size);
 			avi = malloc(224);
 			if (!avi) {
 				free(frame_data);
 				return -1;
 			}
-			GP_DEBUG("avi malloc'ed\n");
+			GP_DEBUG("avi malloc'ed");
 			memset(avi, 0, SAKAR_AVI_HEADER_LENGTH);
 			memcpy (avi,SakarAviHeader,SAKAR_AVI_HEADER_LENGTH);
-			GP_DEBUG("avi standard hdr copied\n");
+			GP_DEBUG("avi standard hdr copied");
 			avi[0x04] = (size -4)&0xff;
 			avi[0x05] = ((size -4)&0xff00) >> 8;
 			avi[0x06] = ((size -4)&0xff0000) >> 16;
@@ -326,11 +326,11 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 				free(avi);
 				return GP_ERROR_NO_MEMORY;
 			}
-			GP_DEBUG("avi hdr written\n");
+			GP_DEBUG("avi hdr written");
 			gp_file_append(file, (char *)avi,
 					SAKAR_AVI_HEADER_LENGTH);
 			free(avi);
-			GP_DEBUG("avi hdr put away\n");
+			GP_DEBUG("avi hdr put away");
 			for (i=0; i < numframes; i++) {
 				memset(ptr, 0, 3*frame_size+
 					    SAKAR_AVI_FRAME_HEADER_LENGTH);
@@ -339,14 +339,14 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 				ptr[4] = (3*frame_size)&0xff;
 				ptr[5] = ((3*frame_size)&0xff00) >> 8;
 				ptr[6] = ((3*frame_size)&0xff0000) >> 16;
-				GP_DEBUG("Doing frame number %i\n",i+1);
+				GP_DEBUG("Doing frame number %i",i+1);
 				memset (frame_data, 0, frame_size);
 				offset = 0x40*(framestart[i]/0x40)+0x40;
 				if (offset == framestart[i] + 0x40)
 					offset -= 0x40;
-				GP_DEBUG("framestart[%i] = 0x%x\n", i,
+				GP_DEBUG("framestart[%i] = 0x%x", i,
 						framestart[i]);
-				GP_DEBUG("offset = 0x%x\n", offset);
+				GP_DEBUG("offset = 0x%x", offset);
 				switch (POST_CODE) {
 				case DECOMP|REVERSE:
 					sonix_decode (frame_data,
@@ -377,7 +377,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 				gp_file_append(file, (char *)ptr,
 					3*frame_size
 					+SAKAR_AVI_FRAME_HEADER_LENGTH);
-				GP_DEBUG("Done with frame number %i\n",i+1);
+				GP_DEBUG("Done with frame number %i",i+1);
 			}
 			avitype = 0;
 			free(ptr);
@@ -429,7 +429,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 		}
 		free (p_data);
 		white_balance(ptr, w * h, 1.2);
-		GP_DEBUG("white_balance run on photo number %03d \n", k+1);
+		GP_DEBUG("white_balance run on photo number %03d", k+1);
 		gp_file_set_mime_type (file, GP_MIME_PPM);
 		gp_file_set_data_and_size (file, (char *)ppm, size);
 		free (data);
@@ -438,7 +438,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 		gp_file_set_mime_type(file, GP_MIME_RAW);
 		gp_file_append( file, (char *)data, rawsize);
 		free(data);
-		GP_DEBUG("rawsize= 0x%x = %i\n", rawsize, rawsize);
+		GP_DEBUG("rawsize= 0x%x = %i", rawsize, rawsize);
 		return GP_OK;
 	default:
 		free(data);
@@ -482,7 +482,7 @@ delete_file_func (CameraFilesystem *fs, const char *folder,
 		return GP_ERROR_NOT_SUPPORTED;
 	k = gp_filesystem_number (camera->fs, "/", filename, context);
 	if (k+1 != camera->pl->num_pics) {
-		GP_DEBUG("Only the last photo can be deleted!\n");
+		GP_DEBUG("Only the last photo can be deleted!");
 		return GP_ERROR_NOT_SUPPORTED;
 	}
 	sonix_delete_last (camera->port);
@@ -505,7 +505,7 @@ camera_capture (Camera *camera, CameraCaptureType type, CameraFilePath *path,
 		return ret;
 	}
 	if (!(camera->pl->can_do_capture)) {
-		GP_DEBUG("This camera does not do capture-image\n");
+		GP_DEBUG("This camera does not do capture-image");
 		return GP_ERROR_NOT_SUPPORTED;
 	}
 	if (camera->pl->full)
@@ -550,7 +550,7 @@ camera_init(Camera *camera, GPContext *context)
 
 	ret = gp_camera_get_abilities(camera,&abilities);
 	if (ret < 0) return ret;
-	GP_DEBUG("product number is 0x%x\n", abilities.usb_product);
+	GP_DEBUG("product number is 0x%x", abilities.usb_product);
 
 	/* First, set up all the function pointers */
 	camera->functions->capture	= camera_capture;
@@ -559,7 +559,7 @@ camera_init(Camera *camera, GPContext *context)
 	camera->functions->about	= camera_about;
 	camera->functions->exit		= camera_exit;
 
-	GP_DEBUG ("Initializing the camera\n");
+	GP_DEBUG ("Initializing the camera");
 	ret = gp_port_get_settings(camera->port,&settings);
 	if (ret < 0) return ret;
 
@@ -580,9 +580,9 @@ camera_init(Camera *camera, GPContext *context)
 	ret = gp_port_set_settings(camera->port,settings);
 	if (ret < 0) return ret;
 
-	GP_DEBUG("interface = %i\n", settings.usb.interface);
-	GP_DEBUG("inep = %x\n", settings.usb.inep);
-	GP_DEBUG("outep = %x\n", settings.usb.outep);
+	GP_DEBUG("interface = %i", settings.usb.interface);
+	GP_DEBUG("inep = %x", settings.usb.inep);
+	GP_DEBUG("outep = %x", settings.usb.outep);
 
 	/* Now, tell the filesystem where to get lists, files and info */
 	gp_filesystem_set_funcs (camera->fs, &fsfuncs, camera);
@@ -595,7 +595,7 @@ camera_init(Camera *camera, GPContext *context)
 	camera->pl->avitype = 0;
 	camera->pl->sonix_init_done = 0;
 	camera->pl->post = 0;
-	GP_DEBUG("post code is 0x%x\n", camera->pl->post);
+	GP_DEBUG("post code is 0x%x", camera->pl->post);
 	/* Connect to the camera only if something is actually being done,
 	 * because otherwise the Sakar Digital Keychain camera is put into
 	 * some kind of excited mode when gtkam is run, and will not leave

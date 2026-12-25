@@ -71,7 +71,7 @@ int sonix_init (GPPort *port, CameraPrivateLibrary *priv)
 
 	memset(c,0,sizeof(c));
 	c[0] = 0x0c;
-	GP_DEBUG("Running sonix_init\n");
+	GP_DEBUG("Running sonix_init");
 
 
 	SONIX_READ(port, &status);
@@ -133,16 +133,16 @@ int sonix_init (GPPort *port, CameraPrivateLibrary *priv)
 		if (SONIX_READ4 (port, (char *)reading) < GP_OK)
 			break;
 	}
-	GP_DEBUG("%02x %02x %02x %02x\n", reading[0], reading[1],
+	GP_DEBUG("%02x %02x %02x %02x", reading[0], reading[1],
 		 reading[2], reading[3]);
 	GP_DEBUG("Above is the 4-byte ID string of your camera. ");
-	GP_DEBUG("Please report if it is anything other than\n");
-	GP_DEBUG("96 0a 76 07  or  96 03 31 08  or  96 08 26 09\n");
-	GP_DEBUG("or  96 00 67 09  or  96 01 31 09\n");
-	GP_DEBUG("Thanks!\n" );
+	GP_DEBUG("Please report if it is anything other than");
+	GP_DEBUG("96 0a 76 07  or  96 03 31 08  or  96 08 26 09");
+	GP_DEBUG("or  96 00 67 09  or  96 01 31 09");
+	GP_DEBUG("Thanks!" );
 	for(i=0;i<4;i++)
 		priv->fwversion[i] = reading[i];
-	GP_DEBUG("fwversion[1] is %#02x\n", reading[1]);
+	GP_DEBUG("fwversion[1] is %#02x", reading[1]);
 	SONIX_READ(port, &status);
 	/* case 0x03: uses the default settings, above. */
 	switch(priv->fwversion[1]) {
@@ -191,7 +191,7 @@ int sonix_init (GPPort *port, CameraPrivateLibrary *priv)
 	SONIX_READ4 (port, (char *)reading);
 	if (reading[0] != 0x98)
 		return GP_ERROR_CAMERA_ERROR;
-	GP_DEBUG ("number of photos is %d\n", reading[1]+ 256*reading[2]);
+	GP_DEBUG ("number of photos is %d", reading[1]+ 256*reading[2]);
 	/*
 	 * If reading[3] = 0x01, it means the camera is full of data.
 	 * The capture_image() function must then be disabled.
@@ -201,7 +201,7 @@ int sonix_init (GPPort *port, CameraPrivateLibrary *priv)
 	priv->num_pics = 	(reading[1] + 256*reading[2]);
 	memset(c,0,sizeof(c));
 	for (i = 0; i < priv->num_pics; i++) {
-		GP_DEBUG("getting size_code for picture %i\n", i+1);
+		GP_DEBUG("getting size_code for picture %i", i+1);
 		/* Gets the resolution setting, also flags a multi-frame entry. */
 		c[0] = 0x19;
 		c[1] = (i+1)%256;
@@ -216,7 +216,7 @@ int sonix_init (GPPort *port, CameraPrivateLibrary *priv)
 		priv->size_code[i] = (reading[1]&0x0f);
 	}
 	priv->sonix_init_done = 1;
-	GP_DEBUG("Leaving sonix_init\n");
+	GP_DEBUG("Leaving sonix_init");
 	return GP_OK;
 }
 
@@ -226,7 +226,7 @@ sonix_read_data_size (GPPort *port, int n)
 	char status;
 	unsigned char c[6];
 	unsigned char reading[4];
-	GP_DEBUG("running sonix_read_data_size for picture %i\n", n+1);
+	GP_DEBUG("running sonix_read_data_size for picture %i", n+1);
 	memset (c, 0, 6);
 	c[0] = 0x1a;
 	c[1] = (n+1)%256;
@@ -279,7 +279,7 @@ sonix_capture_image      (GPPort *port)
 	char status;
 	char c[6];
 	unsigned char reading[4];
-	GP_DEBUG("Running sonix_capture_image\n");
+	GP_DEBUG("Running sonix_capture_image");
 	memset (c,0,6);
 	c[0]=0x0e;
 	SONIX_READ(port, &status);
@@ -516,7 +516,7 @@ white_balance (unsigned char *data, unsigned int size, float saturation)
 		x += htable_b[r];
 	}
 	gamma = sqrt((double) (x ) / (double) (size * 2));
-	GP_DEBUG("Provisional gamma correction = %1.2f\n", gamma);
+	GP_DEBUG("Provisional gamma correction = %1.2f", gamma);
 
 	if(gamma < .1) {
 		new_gamma = .50;
@@ -527,7 +527,7 @@ white_balance (unsigned char *data, unsigned int size, float saturation)
 	else
 		new_gamma = gamma;
 	if (new_gamma > 1.2) new_gamma = 1.2;
-	GP_DEBUG("Gamma correction = %1.2f\n", new_gamma);
+	GP_DEBUG("Gamma correction = %1.2f", new_gamma);
 	gp_gamma_fill_table(gtable, new_gamma);
 	gp_gamma_correct_single(gtable,data,size);
 
@@ -556,7 +556,7 @@ white_balance (unsigned char *data, unsigned int size, float saturation)
 		b_factor = (b_factor / max_factor) * MAX_FACTOR;
 	}
 
-	GP_DEBUG("White balance (bright): r=%1d, g=%1d, b=%1d, fr=%1.3f, fg=%1.3f, fb=%1.3f\n", r, g, b, r_factor, g_factor, b_factor);
+	GP_DEBUG("White balance (bright): r=%1d, g=%1d, b=%1d, fr=%1.3f, fg=%1.3f, fb=%1.3f", r, g, b, r_factor, g_factor, b_factor);
 
 	for (x = 0; x < (size * 3); x += 3)
 	{
@@ -588,7 +588,7 @@ white_balance (unsigned char *data, unsigned int size, float saturation)
 	g_factor = (double) 254 / (255-g);
 	b_factor = (double) 254 / (255-b);
 
-	GP_DEBUG("White balance (dark): r=%1d, g=%1d, b=%1d, fr=%1.3f, fg=%1.3f, fb=%1.3f\n", r, g, b, r_factor, g_factor, b_factor);
+	GP_DEBUG("White balance (dark): r=%1d, g=%1d, b=%1d, fr=%1.3f, fg=%1.3f, fb=%1.3f", r, g, b, r_factor, g_factor, b_factor);
 
 	for (x = 0; x < (size * 3); x += 3)
 	{

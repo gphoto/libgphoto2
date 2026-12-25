@@ -6951,7 +6951,7 @@ camera_wait_for_event (Camera *camera, int timeout,
 	*eventdata = NULL;
 
 	if (params->device_flags & DEVICE_FLAG_OLYMPUS_XML_WRAPPED) {
-		GP_LOG_D ("olympus setcameracontrolmode 2\n");
+		GP_LOG_D ("olympus setcameracontrolmode 2");
 		C_PTP_REP (ptp_olympus_setcameracontrolmode (params, 2));
 	}
 
@@ -7281,7 +7281,7 @@ camera_wait_for_event (Camera *camera, int timeout,
 						strcpy (path->folder,"/");
 						/* TODO: @msmeissn the following goto will leak the `path` memory and
 						 * makes @axxel wonder what the above code is supposed to achieve.*/
-						GP_LOG_D("FIXME: memory leaking code path entered\n");
+						GP_LOG_D("FIXME: memory leaking code path entered");
 						goto downloadnow;
 					}
 
@@ -10049,7 +10049,7 @@ camera_init (Camera *camera, GPContext *context)
 		GP_LOG_D ("maxpacketsize %d", settings.usb.maxpacketsize);
 		if (params->device_flags & DEVICE_FLAG_OLYMPUS_XML_WRAPPED) {
 #ifdef HAVE_LIBXML2
-			GP_LOG_D ("Entering Olympus USB Mass Storage XML Wrapped Mode.\n");
+			GP_LOG_D ("Entering Olympus USB Mass Storage XML Wrapped Mode.");
 			olympus_setup (params);
 #else
 			gp_context_error (context, _("Olympus wrapped XML support is currently only available with libxml2 support built in."));				\
@@ -10228,13 +10228,13 @@ camera_init (Camera *camera, GPContext *context)
 		oi.ObjectSize   = 0;
 		C_PTP_REP (ptp_sendobjectinfo (params, &storagehandle, &parenthandle, &handle, &oi));
 
-		GP_LOG_D ("olympus getcameraid\n");
+		GP_LOG_D ("olympus getcameraid");
 		C_PTP_REP (ptp_olympus_getcameraid (params, &data, &len));
 
-		GP_LOG_D ("olympus setcameracontrolmode\n");
+		GP_LOG_D ("olympus setcameracontrolmode");
 		C_PTP_REP (ptp_olympus_setcameracontrolmode (params, 1));
 
-		GP_LOG_D ("olympus opensession\n");
+		GP_LOG_D ("olympus opensession");
 		C_PTP_REP (ptp_olympus_opensession (params, &data, &len));
 	}
 
@@ -10503,6 +10503,6 @@ camera_init (Camera *camera, GPContext *context)
 
 	SET_CONTEXT(camera, NULL);
 
-	GP_LOG_D("camera_init done\n");
+	GP_LOG_D("camera_init done");
 	return GP_OK;
 }

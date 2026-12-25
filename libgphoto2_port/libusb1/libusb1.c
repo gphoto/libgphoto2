@@ -1407,9 +1407,9 @@ gp_libusb1_match_mtp_device(struct libusb_device *dev,int *configno, int *interf
 					if (ret < 3)
 						continue;
 					if (strcmp((char *) buf, "MTP") == 0) {
-						GP_LOG_D ("Configuration %d, interface %d, altsetting %d:\n", i, j, k);
-						GP_LOG_D ("   Interface description contains the string \"MTP\"\n");
-						GP_LOG_D ("   Device recognized as MTP, no further probing.\n");
+						GP_LOG_D ("Configuration %d, interface %d, altsetting %d:", i, j, k);
+						GP_LOG_D ("   Interface description contains the string \"MTP\"");
+						GP_LOG_D ("   Device recognized as MTP, no further probing.");
 						goto found;
 					}
 				}

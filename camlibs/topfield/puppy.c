@@ -255,7 +255,7 @@ do_cmd_turbo(Camera *camera, char *state, GPContext *context)
 
 	switch (get_u32(&reply.cmd)) {
 	case SUCCESS:
-		gp_log (GP_LOG_DEBUG, "topfield", "Turbo mode: %s\n", turbo_on ? "ON" : "OFF");
+		gp_log (GP_LOG_DEBUG, "topfield", "Turbo mode: %s", turbo_on ? "ON" : "OFF");
 		return GP_OK;
 		break;
 	case FAIL:
@@ -284,7 +284,7 @@ do_cmd_reset(Camera *camera, GPContext *context)
 
 	switch (get_u32(&reply.cmd)) {
 	case SUCCESS:
-		gp_log (GP_LOG_DEBUG, "topfield", "TF5000PVRt should now reboot\n");
+		gp_log (GP_LOG_DEBUG, "topfield", "TF5000PVRt should now reboot");
 		return GP_OK;
 		break;
 
@@ -316,7 +316,7 @@ do_cmd_ready(Camera *camera, GPContext *context)
 
 	switch (get_u32(&reply.cmd)) {
 	case SUCCESS:
-		gp_log (GP_LOG_DEBUG, "topfield", "Device reports ready.\n");
+		gp_log (GP_LOG_DEBUG, "topfield", "Device reports ready.");
 		return GP_OK;
 
 	case FAIL:
@@ -347,7 +347,7 @@ do_cancel(Camera *camera, GPContext *context)
 
 	switch (get_u32(&reply.cmd)) {
 	case SUCCESS:
-		gp_log (GP_LOG_DEBUG, "topfield", "In progress operation cancelled\n");
+		gp_log (GP_LOG_DEBUG, "topfield", "In progress operation cancelled");
 		return GP_OK;
 		break;
 
@@ -570,7 +570,7 @@ camera_config_set (Camera *camera, CameraWidget *window, GPContext *context)
 		ret = gp_widget_get_value (turbo, &val);
 		if (ret == GP_OK) {
 			ival = !strcmp (val, _("On"));
-			gp_log (GP_LOG_DEBUG, "camera_config_set", "val %s, ival %d\n", val, ival);
+			gp_log (GP_LOG_DEBUG, "camera_config_set", "val %s, ival %d", val, ival);
 			gp_setting_set ("topfield", "turbo", ival?"yes":"no");
 		}
 	}
@@ -777,7 +777,7 @@ put_file_func (CameraFilesystem *fs, const char *folder, const char *filename, C
 				tf->name[94] = '\0';
 				tf->unused = 0;
 				tf->attrib = 0;
-				gp_log (GP_LOG_DEBUG, "topfield", "%s: DATA_HDD_FILE_START\n", __func__);
+				gp_log (GP_LOG_DEBUG, "topfield", "%s: DATA_HDD_FILE_START", __func__);
 				r = send_tf_packet(camera, &packet, context);
 				if(r < 0)
 				{
@@ -811,7 +811,7 @@ put_file_func (CameraFilesystem *fs, const char *folder, const char *filename, C
 				}
 
 				if(w > 0) {
-					gp_log (GP_LOG_DEBUG, "topfield", "%s: DATA_HDD_FILE_DATA\n", __func__);
+					gp_log (GP_LOG_DEBUG, "topfield", "%s: DATA_HDD_FILE_DATA", __func__);
 					r = send_tf_packet(camera, &packet, context);
 					if(r < w) {
 						gp_log (GP_LOG_ERROR, "topfield", "ERROR: Incomplete send.");
@@ -829,7 +829,7 @@ put_file_func (CameraFilesystem *fs, const char *folder, const char *filename, C
 				/* Send end */
 				put_u16(&packet.length, PACKET_HEAD_SIZE);
 				put_u32(&packet.cmd, DATA_HDD_FILE_END);
-				gp_log (GP_LOG_DEBUG, "topfield", "%s: DATA_HDD_FILE_END\n", __func__);
+				gp_log (GP_LOG_DEBUG, "topfield", "%s: DATA_HDD_FILE_END", __func__);
 				r = send_tf_packet(camera, &packet, context);
 				if(r < 0) {
 					gp_log (GP_LOG_ERROR, "topfield", "ERROR: Incomplete send.");

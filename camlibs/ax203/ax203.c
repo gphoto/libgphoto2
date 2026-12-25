@@ -1485,7 +1485,7 @@ retry:
 		hole_size = used_mem[i].address - prev_end;
 		if (hole_size)
 			GP_DEBUG ("found a hole at: %08x, of %d bytes "
-				  "(need %d)\n", prev_end, hole_size, size);
+				  "(need %d)", prev_end, hole_size, size);
 		if (hole_size >= size) {
 			/* bingo we have a large enough hole */
 			fileinfo.address = prev_end;

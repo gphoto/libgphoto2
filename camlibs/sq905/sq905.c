@@ -112,7 +112,7 @@ int
 sq_get_num_frames (CameraPrivateLibrary *priv, int entry)
 {
 	if (sq_is_clip(priv, entry)) {
-		GP_DEBUG(" Number of frames in clip %i is %i\n", entry, priv->catalog[16*entry+7]);
+		GP_DEBUG(" Number of frames in clip %i is %i", entry, priv->catalog[16*entry+7]);
 		return priv->catalog[16*entry+7];
 	} else {
 		return 1;
@@ -136,7 +136,7 @@ sq_get_comp_ratio (CameraPrivateLibrary *priv, int entry)
 	case 0x56:
 	case 0x72: return 1;
 	default:
-		GP_DEBUG ("Your camera has unknown resolution settings.\n");
+		GP_DEBUG ("Your camera has unknown resolution settings.");
 			return 0;
 	}
 }
@@ -157,7 +157,7 @@ sq_get_picture_width (CameraPrivateLibrary *priv, int entry)
 	case 0x56:
 	case 0x76: return 640;
 	default:
-		GP_DEBUG ("Your pictures have unknown width.\n");
+		GP_DEBUG ("Your pictures have unknown width.");
 			return 0;
 	}
 }
@@ -250,7 +250,7 @@ sq_preprocess (SQModel model, int comp_ratio, unsigned char is_in_clip,
 	unsigned char temp;
 	b=w*h/comp_ratio;
 
-	GP_DEBUG("Running sq_preprocess\n");
+	GP_DEBUG("Running sq_preprocess");
 
 	if (!is_in_clip) {
 		/* Turning the picture right-side up. */

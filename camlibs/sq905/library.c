@@ -176,7 +176,7 @@ file_list_func (CameraFilesystem *fs, const char *folder, CameraList *list,
 {
 	Camera *camera = data;
 	int i,n;
-	GP_DEBUG ("List files in %s\n", folder);
+	GP_DEBUG ("List files in %s", folder);
 	if (0==strcmp(folder, "/")) {
 		for (i=0, n=0; i<camera->pl->nb_entries; i++) {
 			if (!sq_is_clip(camera->pl, i)) n++;
@@ -204,7 +204,7 @@ folder_list_func (CameraFilesystem *fs, const char *folder, CameraList *list,
 {
 	Camera *camera = data;
 	int i,n;
-	GP_DEBUG ("List folders in %s\n", folder);
+	GP_DEBUG ("List folders in %s", folder);
 	if (0==strcmp(folder, "/")) {
 		for (i=0, n=0; i<camera->pl->nb_entries; i++) {
 			if (sq_is_clip(camera->pl, i)) n++;
@@ -281,7 +281,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 		is_in_clip = 1;
 	}
 
-	GP_DEBUG ("Download file %s from %s, entry = %d, frame = %d\n",
+	GP_DEBUG ("Download file %s from %s, entry = %d, frame = %d",
 					    filename, folder, entry, frame);
 
 	/* Fetch entries until the one we need, and toss all before
@@ -291,7 +291,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	 * it seems to be.
 	 */
 
-	GP_DEBUG ("last entry was %d\n", camera->pl->last_fetched_entry);
+	GP_DEBUG ("last entry was %d", camera->pl->last_fetched_entry);
 
 	/* Change register to DATA, but only if necessary */
 	if ((camera->pl->last_fetched_entry == -1)
@@ -332,7 +332,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 			sq_rewind(camera->port, camera->pl);
 			return GP_ERROR_NO_MEMORY;
 		}
-		GP_DEBUG("Fetch entry %i\n", to_fetch);
+		GP_DEBUG("Fetch entry %i", to_fetch);
 		sq_read_picture_data
 			(camera->port, camera->pl->last_fetched_data, b);
 		camera->pl->last_fetched_entry = to_fetch;
@@ -373,7 +373,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 				break;
 			}
 		size = size + (w * h * 3);
-		GP_DEBUG ("size = %i\n", size);
+		GP_DEBUG ("size = %i", size);
 		if (comp_ratio>1) {
 			rawdata = malloc ((long)w*h);
 			if (!rawdata) {
@@ -455,7 +455,7 @@ camera_capture_preview (Camera *camera, CameraFile *file, GPContext *context)
 		"255\n", w, h);
 	ptr = ppm + strlen ((char*)ppm);
 	size = strlen ((char*)ppm) + (w * h * 3);
-	GP_DEBUG ("size = %i\n", size);
+	GP_DEBUG ("size = %i", size);
 	switch (camera->pl->model) {
 	case SQ_MODEL_POCK_CAM:
 		gp_bayer_decode (frame_data, w , h , ptr, BAYER_TILE_GBRG);
@@ -522,7 +522,7 @@ camera_init(Camera *camera, GPContext *context)
 					= camera_capture_preview;
 	camera->functions->exit		= camera_exit;
 
-	GP_DEBUG ("Initializing the camera\n");
+	GP_DEBUG ("Initializing the camera");
 
 	ret = gp_port_get_settings(camera->port,&settings);
 	if (ret < 0) return ret;

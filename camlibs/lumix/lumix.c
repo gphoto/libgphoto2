@@ -401,7 +401,7 @@ loadCmd (Camera *camera,char* cmd) {
 		return NULL;
 	} else {
 		/* read the XML that is now in Buffer*/
-		GP_LOG_D("result %s\n", lmb.data);
+		GP_LOG_D("result %s", lmb.data);
 
 		/* <?xml version="1.0" encoding="UTF-8"?> <camrply><result>ok</result></camrply> */
 	}
@@ -691,7 +691,7 @@ NumberPix(Camera *camera) {
 
 	cur = cur->xmlChildrenNode;
 	while (cur != NULL) {
-		/*GP_LOG_D("NumberPix Decode current node is %s \n", (char*)cur);*/
+		/*GP_LOG_D("NumberPix Decode current node is %s", (char*)cur);*/
 		if ((!xmlStrcmp(cur->name, (const xmlChar *)"content_number"))) {
 			keyz = xmlNodeListGetString(doc, cur->xmlChildrenNode, 1);
 			break;
@@ -739,7 +739,7 @@ GetPixRange(Camera *camera, int start, int num) {
 
 	switchToPlayMode (camera);
 	NumPix  = NumberPix(camera);
-	//GP_LOG_D("NumPix is %d \n", NumPix);
+	//GP_LOG_D("NumPix is %d", NumPix);
 	if (NumPix < GP_OK) return NULL;
 
 	if (camera->pl->numpics < NumPix) {
@@ -750,7 +750,7 @@ GetPixRange(Camera *camera, int start, int num) {
 
 	while (num > 0) {
 		SoapMsg = SoapEnvelop(start, num);
-		//GP_LOG_D("SoapMsg is %s \n", SoapMsg);
+		//GP_LOG_D("SoapMsg is %s", SoapMsg);
 
 		curl = curl_easy_init();
 
@@ -914,14 +914,14 @@ Raw:
 				if (camera->pl->pics[i].id && !strcmp(camera->pl->pics[i].id, id))
 					break;
 			if (i<camera->pl->numpics) {
-				GP_LOG_D("already read id %s, is element %d\n", id, i);
+				GP_LOG_D("already read id %s, is element %d", id, i);
 				continue;
 			}
 			for (i=0;i<camera->pl->numpics;i++)
 				if (!camera->pl->pics[i].id)
 					break;
 			if (i==camera->pl->numpics) {
-				GP_LOG_D("no free slot found for id %s\n", id);
+				GP_LOG_D("no free slot found for id %s", id);
 				continue;
 			}
 			camera->pl->pics[i].id = strdup(id);
@@ -1546,7 +1546,7 @@ ReadImageFromCamera(Camera *camera, CameraFilePath *path, GPContext *context) {
 		ret = xmlTextReaderRead(reader);
 	}
 
-	GP_DEBUG("the image URL is  %s\n",imageURL);
+	GP_DEBUG("the image URL is  %s",imageURL);
 	image = strdup(imageURL);
 	nRead = 0;
 	CURL* imageUrl;
@@ -1583,7 +1583,7 @@ ReadImageFromCamera(Camera *camera, CameraFilePath *path, GPContext *context) {
 			GP_LOG_E("curl_easy_perform() failed: %s", curl_easy_strerror(res));
 			GP_DEBUG("error in reading stream %s  position %ld", image,  nRead);
 			curl_easy_getinfo(imageUrl, CURLINFO_RESPONSE_CODE, &http_response);
-			GP_DEBUG("CURLINFO_RESPONSE_CODE:%ld\n", http_response);
+			GP_DEBUG("CURLINFO_RESPONSE_CODE:%ld", http_response);
 		} else {
 			GP_DEBUG("read the whole file");
 			ret_val=2;
@@ -1802,7 +1802,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename, C
 			GP_LOG_E("curl_easy_perform() failed: %s", curl_easy_strerror(res));
 			GP_DEBUG("error in reading stream %s  position %ld", url,  nRead);
 			curl_easy_getinfo(imageUrl, CURLINFO_RESPONSE_CODE, &http_response);
-			GP_DEBUG("CURLINFO_RESPONSE_CODE:%ld\n", http_response);
+			GP_DEBUG("CURLINFO_RESPONSE_CODE:%ld", http_response);
 			return GP_ERROR_IO;
 		} else {
 			GP_DEBUG("read the whole file");

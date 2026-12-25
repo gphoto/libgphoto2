@@ -136,10 +136,10 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 		return GP_ERROR_NOT_SUPPORTED;
 	case GP_FILE_TYPE_NORMAL:
 		len = lg_gsm_get_picture_size (camera->port, k);
-		GP_DEBUG("len = %i\n", len);
+		GP_DEBUG("len = %i", len);
 		data = malloc(len);
 		if (!data) {
-			GP_DEBUG("malloc failed\n");
+			GP_DEBUG("malloc failed");
 			return GP_ERROR_NO_MEMORY;
 		}
 		lg_gsm_read_picture_data (camera->port, data, len, k);
@@ -183,7 +183,7 @@ camera_init(Camera *camera, GPContext *context)
 	camera->functions->about    = camera_about;
 	camera->functions->exit     = camera_exit;
 
-	GP_DEBUG ("Initializing the camera\n");
+	GP_DEBUG ("Initializing the camera");
 	ret = gp_port_get_settings(camera->port,&settings);
 	if (ret < 0)
 		return ret;
@@ -206,9 +206,9 @@ camera_init(Camera *camera, GPContext *context)
 	if (ret < 0)
 		return ret;
 
-	GP_DEBUG("interface = %i\n", settings.usb.interface);
-	GP_DEBUG("inep = %x\n", settings.usb.inep);
-	GP_DEBUG("outep = %x\n", settings.usb.outep);
+	GP_DEBUG("interface = %i", settings.usb.interface);
+	GP_DEBUG("inep = %x", settings.usb.inep);
+	GP_DEBUG("outep = %x", settings.usb.outep);
 
 	/* Tell the CameraFilesystem where to get lists from */
 	gp_filesystem_set_funcs (camera->fs, &fsfuncs, camera);

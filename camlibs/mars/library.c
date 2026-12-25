@@ -190,7 +190,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	int size = 0, raw_size = 0;
 	float gamma_factor;
 
-	GP_DEBUG ("Downloading pictures!\n");
+	GP_DEBUG ("Downloading pictures!");
 
 	/* These are cheap cameras. There ain't no EXIF data. */
 	if (GP_FILE_TYPE_EXIF == type) return GP_ERROR_FILE_EXISTS;
@@ -214,7 +214,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	default:  w = 640; h = 480;
 	}
 
-	GP_DEBUG ("height is %i\n", h);
+	GP_DEBUG ("height is %i", h);
 
 	b = mars_get_pic_data_size(camera->pl->info, k);
 	raw_size = b;
@@ -222,14 +222,14 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	b = ((b+ 0x1b0)/0x2000 + 1) * 0x2000;
 
 	if (w*h > b) {
-		GP_DEBUG ("w=%d, h=%d, w*h=%d, bytes read=%d\n", w, h, w*h, b);
+		GP_DEBUG ("w=%d, h=%d, w*h=%d, bytes read=%d", w, h, w*h, b);
 		return GP_ERROR_CORRUPTED_DATA;
 	}
 
 	data = calloc (b, 1);
 	if (!data) return GP_ERROR_NO_MEMORY;
 
-	GP_DEBUG ("buffersize= %i = 0x%x bytes\n", b, b);
+	GP_DEBUG ("buffersize= %i = 0x%x bytes", b, b);
 
 	mars_read_picture_data (camera, camera->pl->info,
 		camera->port, (char *)data, b, k);
@@ -308,7 +308,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 		"255\n", w, h);
 	ptr = ppm + strlen ((char *)ppm);
 	size = strlen ((char *)ppm) + (w * h * 3);
-	GP_DEBUG ("size = %i\n", size);
+	GP_DEBUG ("size = %i", size);
 	gp_ahd_decode (p_data, w , h , ptr, BAYER_TILE_RGGB);
 	gp_gamma_fill_table (gtable, gamma_factor );
 	gp_gamma_correct_single (gtable, ptr, w * h);
@@ -352,7 +352,7 @@ camera_init(Camera *camera, GPContext *context)
 	camera->functions->about        = camera_about;
 	camera->functions->exit	    = camera_exit;
 
-	GP_DEBUG ("Initializing the camera\n");
+	GP_DEBUG ("Initializing the camera");
 	ret = gp_port_get_settings(camera->port,&settings);
 	if (ret < 0) return ret;
 
@@ -375,9 +375,9 @@ camera_init(Camera *camera, GPContext *context)
 	ret = gp_port_set_settings(camera->port,settings);
 	if (ret < 0) return ret;
 
-	GP_DEBUG("interface = %i\n", settings.usb.interface);
-	GP_DEBUG("inep = %x\n", settings.usb.inep);
-	GP_DEBUG("outep = %x\n", settings.usb.outep);
+	GP_DEBUG("interface = %i", settings.usb.interface);
+	GP_DEBUG("inep = %x", settings.usb.inep);
+	GP_DEBUG("outep = %x", settings.usb.outep);
 
 	/* Tell the CameraFilesystem where to get lists from */
 	gp_filesystem_set_funcs (camera->fs, &fsfuncs, camera);

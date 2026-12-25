@@ -60,7 +60,7 @@ static void cfa2ppm (CameraFile * file) {
 
 	/* get data */
 
-	DC210_DEBUG("Converting CFA to PPM\n");
+	DC210_DEBUG("Converting CFA to PPM");
 
 	gp_file_get_data_and_size(file, &data, &datasize);
 
@@ -156,7 +156,7 @@ static void dc210_cmd_packet_init (char * cmd_packet, const char * filename) {
 	strcpy(cmd_packet, "\\PCCARD\\DCIMAGES\\");
 	strcpy(cmd_packet + 17, filename);
 
-	DC210_DEBUG("Complete filename is %s\n", cmd_packet);
+	DC210_DEBUG("Complete filename is %s", cmd_packet);
 
 };
 
@@ -190,7 +190,7 @@ static int dc210_read_single_char (Camera *camera, unsigned char * response) {
 			if (error == GP_ERROR_TIMEOUT)
 				continue;
 			else{
-				DC210_DEBUG("Real bad error reading single character. Errornumber: %d\n", error);
+				DC210_DEBUG("Real bad error reading single character. Errornumber: %d", error);
 				return GP_ERROR;
 			};
 		};
@@ -229,7 +229,7 @@ static int dc210_execute_command (Camera *camera, char *cmd) {
 
 		/* write command */
 		if (gp_port_write(camera->port, cmd, 8) < 0){
-			DC210_DEBUG("Could not write to port.\n");
+			DC210_DEBUG("Could not write to port.");
 			dc210_cmd_error = DC210_WRITE_ERROR;
 			continue; /* try again */
 		};
@@ -242,7 +242,7 @@ static int dc210_execute_command (Camera *camera, char *cmd) {
 					continue; /* wait a little bit longer */
 				}
 				else{
-					DC210_DEBUG("Real bad error reading answer. Errornumber: %d\n", error);
+					DC210_DEBUG("Real bad error reading answer. Errornumber: %d", error);
 					dc210_cmd_error = DC210_READ_ERROR;
 					return error;
 				};
@@ -250,14 +250,14 @@ static int dc210_execute_command (Camera *camera, char *cmd) {
 
 			switch (response){
 			case DC210_COMMAND_ACK:
-				DC210_DEBUG("Command 0x%02X acknowledged.\n", (unsigned char) cmd[0]);
+				DC210_DEBUG("Command 0x%02X acknowledged.", (unsigned char) cmd[0]);
 				return GP_OK; break; /* that's fine, just what we expected */
 			case DC210_COMMAND_NAK:
-				DC210_DEBUG("Sorry, but the camera seems not to understand the command 0x%02X\n", (unsigned char) cmd[0]);
+				DC210_DEBUG("Sorry, but the camera seems not to understand the command 0x%02X", (unsigned char) cmd[0]);
 				dc210_cmd_error = DC210_NAK_ERROR;
 				break; /* anyway, send the command again */
 			default:
-				DC210_DEBUG("Strange. Unexpected response for command 0x%02X: 0x%02X\n", (unsigned char) cmd[0], response);
+				DC210_DEBUG("Strange. Unexpected response for command 0x%02X: 0x%02X", (unsigned char) cmd[0], response);
 				dc210_cmd_error = DC210_GARBAGE_ERROR;
 				return GP_ERROR;
 				break;
@@ -269,7 +269,7 @@ static int dc210_execute_command (Camera *camera, char *cmd) {
 
 	/* command does definitely not work */
 
-	DC210_DEBUG("Command definitely didn't work.\n");
+	DC210_DEBUG("Command definitely didn't work.");
 
 	return GP_ERROR;
 
@@ -309,13 +309,13 @@ static int dc210_write_command_packet (Camera * camera, char * data) {
 		if (answer == DC210_CORRECT_PACKET) return GP_OK;
 
 		if (answer != DC210_ILLEGAL_PACKET) {
-			DC210_DEBUG("Strange answer to command packet: 0x%02X.\n", answer);
+			DC210_DEBUG("Strange answer to command packet: 0x%02X.", answer);
 			return GP_ERROR;
 		};
 
 	};
 
-	DC210_DEBUG("Could not send command packet.\n");
+	DC210_DEBUG("Could not send command packet.");
 
 	return GP_ERROR;
 
@@ -361,7 +361,7 @@ static int dc210_wait_for_response (Camera *camera, int expect_busy, GPContext *
 		default:
 			if (context)
 				gp_context_progress_stop (context, progress_id);
-			DC210_DEBUG("Command terminated with errorcode 0x%02X.\n", response);
+			DC210_DEBUG("Command terminated with errorcode 0x%02X.", response);
 			return GP_ERROR;
 		};
 	};
@@ -607,7 +607,7 @@ static int dc210_format_card (Camera * camera, char * album_name, GPContext * co
 		if (strlen(data) < 8) strncat(data, "________", 8 - strlen(data));
 	};
 
-	DC210_DEBUG("Album name is '%s'\n", data);
+	DC210_DEBUG("Album name is '%s'", data);
 
 	dc210_cmd_init(cmd, DC210_CARD_FORMAT);
 
@@ -622,7 +622,7 @@ static int dc210_format_card (Camera * camera, char * album_name, GPContext * co
 	for (i = 0; i < 16; i++) checksum ^= answer[i];
 	if (checksum_read != checksum) return GP_ERROR;
 
-	DC210_DEBUG("Flash card formatted.\n");
+	DC210_DEBUG("Flash card formatted.");
 
 	if (dc210_write_single_char(camera, DC210_CORRECT_PACKET) == GP_ERROR) return GP_ERROR;
 	if (dc210_wait_for_response(camera, 0, NULL) != DC210_COMMAND_COMPLETE) return GP_ERROR;
@@ -655,12 +655,12 @@ static int dc210_get_card_status (Camera * camera, dc210_card_status * card_stat
 	for (i = 0; i < 16; i++) checksum ^= answer[i];
 
 	if (checksum_read != checksum)
-		DC210_DEBUG("Error reading card status.\n");
+		DC210_DEBUG("Error reading card status.");
 	else
-		DC210_DEBUG("Card status correctly read.\n");
+		DC210_DEBUG("Card status correctly read.");
 
 	if (answer[0] & 0x08) card_status->open = 1;
-	DC210_DEBUG("Card status open is %d\n", card_status->open);
+	DC210_DEBUG("Card status open is %d", card_status->open);
 	card_status->program = answer[1] * 0x100 + answer[2];
 	/* set the space in kb */
 	card_status->space = (answer[3] * 0x1000000 + answer[4] * 0x10000 + answer[5] * 0x100 + answer[6]) / 1024;
@@ -715,7 +715,7 @@ int dc210_init_port (Camera *camera) {
 	desired_speed = settings.serial.speed;
 	if (! desired_speed) desired_speed = 115200;
 
-	DC210_DEBUG("Desired port speed is %d.\n", desired_speed);
+	DC210_DEBUG("Desired port speed is %d.", desired_speed);
 
 	/* only set the speed if nothing was specified on the command line */
 	if (! settings.serial.speed) settings.serial.speed = 9600;
@@ -759,7 +759,7 @@ int dc210_init_port (Camera *camera) {
 			return dc210_set_speed(camera, desired_speed);
 		};
 
-		DC210_DEBUG("What a pity. Speed %d does not work.\n", camera_speeds[i]);
+		DC210_DEBUG("What a pity. Speed %d does not work.", camera_speeds[i]);
 	};
 
 	/* reset the timeout */
@@ -797,7 +797,7 @@ int dc210_set_speed (Camera *camera, int speed) {
 	settings.serial.speed = speed;
 	gp_port_set_settings (camera->port, settings);
 
-	DC210_DEBUG("Port speed set to %d.\n", speed);
+	DC210_DEBUG("Port speed set to %d.", speed);
 
 	return GP_OK;
 
@@ -928,7 +928,7 @@ int dc210_download_picture_by_name (Camera * camera, CameraFile *file, const cha
 		/* we need the file size for the progress bar */
 		if (dc210_get_picture_info_by_name(camera, &picinfo, filename) == GP_ERROR)
 			return GP_ERROR;
-		DC210_DEBUG("Picture size is %d\n", picinfo.picture_size);
+		DC210_DEBUG("Picture size is %d", picinfo.picture_size);
 		dc210_cmd_init(cmd, DC210_CARD_READ_FILE);
 	}
 	else
@@ -1048,14 +1048,14 @@ int dc210_get_filenames (Camera *camera, CameraList *list, GPContext *context)
 	gp_file_get_data_and_size(file, &data, &datasize);
 
 	pictures = (unsigned char) data[0] * 0x100 + (unsigned char) data[1];
-	DC210_DEBUG("There are %d pictures in the camera\n", pictures);
+	DC210_DEBUG("There are %d pictures in the camera", pictures);
 
 	filename[8] = '.';
 	filename[12] = '\0';
 	for (i = 0; i < pictures; i++){
 		strncpy(filename, data + 2 + i*20, 8);
 		strncpy(filename + 9, data + 10 + i*20, 3);
-		DC210_DEBUG("Adding filename %s to list\n", filename);
+		DC210_DEBUG("Adding filename %s to list", filename);
 		gp_list_append(list, filename, NULL);
 	};
 
@@ -1160,7 +1160,7 @@ int dc210_get_status (Camera *camera, dc210_status *status) {
 	else{
 		for (i = 0; i < DC210_STATUS_SIZE; i++){
 			if (oldstatus[i] != data[i] && (i < 12 || i > 15)){
-				DC210_DEBUG("Statusdata differs at offset %03d (old: 0x%02X, new: 0x%02X)\n",
+				DC210_DEBUG("Statusdata differs at offset %03d (old: 0x%02X, new: 0x%02X)",
 					    i, (unsigned char) oldstatus[i], (unsigned char) data[i]);
 			};
 		};
@@ -1218,24 +1218,24 @@ static int dc210_read_dummy_packet(Camera * camera){
 		error = gp_port_read(camera->port, &answer, 1);
 
 		if (error < 0){
-			DC210_DEBUG("Packet read exhausted. Packet size: %d\n", i-1);
+			DC210_DEBUG("Packet read exhausted. Packet size: %d", i-1);
 			if (checksum == lastanswer)
-			  DC210_DEBUG("Checksum is okay. Sending okay.\n");
+			  DC210_DEBUG("Checksum is okay. Sending okay.");
 			else
-			  DC210_DEBUG("Checksum is not okay. Sending correct packet anyway.\n");
+			  DC210_DEBUG("Checksum is not okay. Sending correct packet anyway.");
 			answer = DC210_CORRECT_PACKET;
 			gp_port_write(camera->port, &answer, 1);
 			return GP_OK;
 		};
-		DC210_DEBUG(" Byte %03d: 0x%02X", i, answer);
 		if (answer > 32)
-		  DC210_DEBUG(" (%c)", answer);
-		DC210_DEBUG("\n");
+		  DC210_DEBUG(" Byte %03d: 0x%02X (%c)", i, answer, answer);
+		else
+		  DC210_DEBUG(" Byte %03d: 0x%02X", i, answer);
 		checksum ^= lastanswer;
 		lastanswer = answer;
 	};
 
-	DC210_DEBUG("Packet too long. Sending cancel.\n");
+	DC210_DEBUG("Packet too long. Sending cancel.");
 	answer = DC210_CANCEL;
 	gp_port_write(camera->port, &answer, 1);
 
@@ -1274,13 +1274,13 @@ static int dc210_test_command
 
 	switch (answer){
 	case DC210_COMMAND_ACK:
-		DC210_DEBUG("Okay, command 0x%02X acknowledged.\n", cmdbyte);
+		DC210_DEBUG("Okay, command 0x%02X acknowledged.", cmdbyte);
 		break;
 	case DC210_COMMAND_NAK:
-		DC210_DEBUG("Sorry, command 0x%02X not acknowledged.\n", cmdbyte);
+		DC210_DEBUG("Sorry, command 0x%02X not acknowledged.", cmdbyte);
 		return GP_OK;
 	default:
-		DC210_DEBUG("Unexpected response 0x%02X to command 0x%02X.\n",
+		DC210_DEBUG("Unexpected response 0x%02X to command 0x%02X.",
 		       answer, cmdbyte);
 		return GP_OK;
 	};
@@ -1289,35 +1289,34 @@ static int dc210_test_command
 	error = gp_port_read(camera->port, &answer, 1);
 
 	if (error < 0){
-		DC210_DEBUG("Command 0x%02X produced port read error %d\n",
+		DC210_DEBUG("Command 0x%02X produced port read error %d",
 		       cmdbyte, error);
-		DC210_DEBUG("Probably the command expects a command package.\n");
-		DC210_DEBUG("Sending one...\n");
+		DC210_DEBUG("Probably the command expects a command package.");
+		DC210_DEBUG("Sending one...");
 		dc210_write_command_packet(camera, dummy_cmd_packet);
 		goto wait_finish;
 	};
 
 	switch(answer){
 	case DC210_COMMAND_COMPLETE:
-		DC210_DEBUG("Okay. Command has been accepted and executed.\n");
+		DC210_DEBUG("Okay. Command has been accepted and executed.");
 		return GP_OK;
 	case DC210_EXECUTION_ERROR:
-		DC210_DEBUG("Sorry. An error occurred while executing command.\n");
+		DC210_DEBUG("Sorry. An error occurred while executing command.");
 		return GP_OK;
 	case DC210_CORRECT_PACKET:
-		DC210_DEBUG("Okay. Packet successfully received.\n");
+		DC210_DEBUG("Okay. Packet successfully received.");
 		goto wait_finish;
 	case DC210_PACKET_FOLLOWING:
-		DC210_DEBUG("My, my, you got more than you bargained for. ");
-		DC210_DEBUG("Awaiting packet...\n");
+		DC210_DEBUG("My, my, you got more than you bargained for. Awaiting packet...");
 		dc210_read_dummy_packet(camera);
-		DC210_DEBUG("Read %d packets.\n", ++packetcount);
+		DC210_DEBUG("Read %d packets.", ++packetcount);
 		goto wait_finish;
 	case DC210_BUSY:
-		DC210_DEBUG("Camera is busy.\n");
+		DC210_DEBUG("Camera is busy.");
 		goto wait_finish;
 	default:
-		DC210_DEBUG("Unexpected response 0x%02X to command 0x%02X.\n",
+		DC210_DEBUG("Unexpected response 0x%02X to command 0x%02X.",
 		       answer, cmdbyte);
 		return GP_OK;
 	};

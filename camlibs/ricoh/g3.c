@@ -63,7 +63,7 @@ g3_channel_read(GPPort *port, int *channel, char **buffer, unsigned int *len)
 	 * otherwise the communication gets hickups. However *len might be
 	 * less.
 	 */
-	gp_log(GP_LOG_DEBUG, "g3" ,"length %u\n", *len);
+	gp_log(GP_LOG_DEBUG, "g3" ,"length %u", *len);
 	if (!*buffer)
 		*buffer = malloc(*len + 1 + 0x800);
 	else

@@ -49,7 +49,7 @@ int lg_gsm_init (GPPort *port, Model *model, Info *info)
 	memset (oknok,0,6);
 	memset (firmware,0,54);
 
-	GP_DEBUG("Running lg_gsm_init\n");
+	GP_DEBUG("Running lg_gsm_init");
 	port->timeout=20000;
 	/* syncstart */
 	MSGWRITE(port, 0x13, 0x6, 0x0, "", 0);
@@ -68,9 +68,9 @@ int lg_gsm_init (GPPort *port, Model *model, Info *info)
 	memcpy (info, &firmware[6], 40);
 	info[39] = 0;
 
-	GP_DEBUG("info = %s\n", info);
-	/*GP_DEBUG("info[20] = 0x%x\n", firmware[26]);*/
-	GP_DEBUG("Leaving lg_gsm_init\n");
+	GP_DEBUG("info = %s", info);
+	/*GP_DEBUG("info[20] = 0x%x", firmware[26]);*/
+	GP_DEBUG("Leaving lg_gsm_init");
 
 	return GP_OK;
 }
@@ -95,7 +95,7 @@ unsigned int lg_gsm_get_picture_size  (GPPort *port, int pic)
 	/*listphotos[10]=listphotos[12]=pic % 256;*/
 	listphotos[10] = listphotos[12] = pic;
 
-	GP_DEBUG("Running lg_gsm_get_picture_size\n");
+	GP_DEBUG("Running lg_gsm_get_picture_size");
 	MSGWRITE(port, 0x13, 0x6, 0x0, "", 0);
 	WRITE(port, sync_start, 6);
 	READ(port, oknok, 6);
@@ -106,13 +106,13 @@ unsigned int lg_gsm_get_picture_size  (GPPort *port, int pic)
 	/* then read 142 */
 	READ(port, photodesc, 0x8e);
 	size = (unsigned int)photodesc[138] + (unsigned int)photodesc[139]*0x100 + (unsigned int)photodesc[140]*0x10000+(unsigned int)photodesc[141]*0x1000000;
-	GP_DEBUG(" size of picture %i is 0x%x\n", pic, size);
+	GP_DEBUG(" size of picture %i is 0x%x", pic, size);
 	/* max. 1280x960x24bits ? */
 	if ( (size >= 0x384000 ) ) {return GP_ERROR;}
 	MSGWRITE(port, 0x13, 0x6, 0x0, "", 0);
 	WRITE(port, sync_stop, 6);
 	READ(port, oknok, 6);
-	GP_DEBUG("Leaving lg_gsm_get_picture_size\n");
+	GP_DEBUG("Leaving lg_gsm_get_picture_size");
 	return size;
 }
 
@@ -146,7 +146,7 @@ int lg_gsm_read_picture_data (GPPort *port, char *data, unsigned int datasize, u
 	/*listphotos[10]=listphotos[12]=n % 256;*/
 	listphotos[10]=listphotos[12]=n;
 	/* port->timeout=20000;*/
-	GP_DEBUG("Running lg_gsm_read_picture_data\n");
+	GP_DEBUG("Running lg_gsm_read_picture_data");
 	/* syncstart */
 	MSGWRITE(port, 0x13, 0x6, 0x0, "", 0);
 	WRITE(port, sync_start, 6);
@@ -204,7 +204,7 @@ int lg_gsm_read_picture_data (GPPort *port, char *data, unsigned int datasize, u
 	MSGWRITE(port, 0x13, 0x6, 0x0, "", 0);
 	WRITE(port, sync_stop, 6);
 	READ(port, oknok, 6);
-	GP_DEBUG("Leaving lg_gsm_read_picture_data\n");
+	GP_DEBUG("Leaving lg_gsm_read_picture_data");
 
 	return GP_OK;
 }
@@ -226,7 +226,7 @@ int lg_gsm_list_files (GPPort *port, CameraList *list)
 	memset (name,0,44);
 	memset (value,0,88);
 
-	GP_DEBUG("Running lg_gsm_list_files\n");
+	GP_DEBUG("Running lg_gsm_list_files");
 
 	/* set timeout to 3s */
 	/*port->timeout=20000;*/
@@ -242,7 +242,7 @@ int lg_gsm_list_files (GPPort *port, CameraList *list)
 
 	num_pics=photonumber[20]+256*photonumber[21];
 
-	GP_DEBUG ("num_pics = %d\n", num_pics);
+	GP_DEBUG ("num_pics = %d", num_pics);
 	if (num_pics > 1000) return GP_ERROR;
 
 	/* increase timeout to 20s */
@@ -266,9 +266,9 @@ int lg_gsm_list_files (GPPort *port, CameraList *list)
 	READ(port, oknok, 6);
 	/*port->timeout=5000;*/
 
-	GP_DEBUG("Number of pics : %03i\n", num_pics);
+	GP_DEBUG("Number of pics : %03i", num_pics);
 
-	GP_DEBUG("Leaving lg_gsm_list_files\n");
+	GP_DEBUG("Leaving lg_gsm_list_files");
 
 	return GP_OK;
 }

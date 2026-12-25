@@ -1157,7 +1157,7 @@ localization_file_read (Camera *camera, const char *file_name,
 	/* FIXME: There's a frame check sequence at (*data)[108]
 	   and (*data)[109]. I could not figure out how it is
 	   calculated. */
-	gp_log (GP_LOG_DEBUG, "konica", "-> %i bytes read.\n",
+	gp_log (GP_LOG_DEBUG, "konica", "-> %i bytes read.",
 		(int) *data_size);
 	return (GP_OK);
 }

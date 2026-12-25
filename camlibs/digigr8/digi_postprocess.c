@@ -59,7 +59,7 @@ digi_first_decompress (unsigned char *output, unsigned char *input,
 	unsigned char translator[16] =
 		{8, 7, 9, 6, 10, 11, 12, 13, 14, 15, 5, 4, 3, 2, 1, 0};
 
-	GP_DEBUG ("Running first_decompress.\n");
+	GP_DEBUG ("Running first_decompress.");
 	nibble_to_keep[0] = 0;
 	nibble_to_keep[1] = 0;
 
@@ -80,7 +80,7 @@ digi_first_decompress (unsigned char *output, unsigned char *input,
 				bit_counter ++ ;
 				cycles ++ ;
 				if (cycles > 8) {
-					GP_DEBUG ("Too many cycles?\n");
+					GP_DEBUG ("Too many cycles?");
 					return GP_ERROR;
 				}
 				lookup = temp2 & 0xff;
@@ -89,7 +89,7 @@ digi_first_decompress (unsigned char *output, unsigned char *input,
 			for (i=0; i < 17; i++ ) {
 				if (i == 16) {
 					GP_DEBUG(
-					"Illegal lookup value during decomp\n");
+					"Illegal lookup value during decomp");
 					return GP_ERROR;
 				}
 				if (lookup == lookup_table[i] ) {
@@ -105,7 +105,7 @@ digi_first_decompress (unsigned char *output, unsigned char *input,
 		bytes_done++;
 		parity = 0;
 	}
-	GP_DEBUG ("bytes_used = 0x%x = %i\n", bytes_used, bytes_used);
+	GP_DEBUG ("bytes_used = 0x%x = %i", bytes_used, bytes_used);
 	return GP_OK;
 }
 
@@ -148,7 +148,7 @@ digi_second_decompress (unsigned char *uncomp, unsigned char *in,
 	for(i=0; i < width; i++)
 		templine_blue[i] = 0x80;
 
-	GP_DEBUG ("Running second_decompress.\n");
+	GP_DEBUG ("Running second_decompress.");
 	for (m = 0; m < height / 2; m++) {
 		/* First we do an even-numbered line */
 		for (i = 0; i < width / 2; i++) {
@@ -232,9 +232,9 @@ digi_decompress (unsigned char *out_data, unsigned char *data,
 	if (!temp_data)
 		return GP_ERROR_NO_MEMORY;
 	digi_first_decompress (temp_data, data, size);
-	GP_DEBUG("Stage one done\n");
+	GP_DEBUG("Stage one done");
 	digi_second_decompress (out_data, temp_data, w, h);
-	GP_DEBUG("Stage two done\n");
+	GP_DEBUG("Stage two done");
 	free(temp_data);
 	return(GP_OK);
 }
@@ -371,14 +371,14 @@ white_balance (unsigned char *data, unsigned int size, float saturation)
 		x += htable_b[r];
 	}
 	new_gamma = sqrt((double) (x * 1.5) / (double) (size * 3));
-	GP_DEBUG("Provisional gamma correction = %1.2f\n", new_gamma);
+	GP_DEBUG("Provisional gamma correction = %1.2f", new_gamma);
 	/* Recalculate saturation factor for later use. */
 	saturation = saturation * new_gamma * new_gamma;
-	GP_DEBUG("saturation = %1.2f\n", saturation);
+	GP_DEBUG("saturation = %1.2f", saturation);
 	gamma = new_gamma;
 	if (new_gamma < .70) gamma = 0.70;
 	if (new_gamma > 1.2) gamma = 1.2;
-	GP_DEBUG("Gamma correction = %1.2f\n", gamma);
+	GP_DEBUG("Gamma correction = %1.2f", gamma);
 	gp_gamma_fill_table(gtable, gamma);
 	gp_gamma_correct_single(gtable,data,size);
 	if (saturation < .5 ) /* If so, exit now. */
@@ -419,7 +419,7 @@ white_balance (unsigned char *data, unsigned int size, float saturation)
 	if (max_factor > 1.5)
 		saturation = 0;
 	GP_DEBUG("White balance (bright): r=%1d, g=%1d, b=%1d, \
-			r_factor=%1.3f, g_factor=%1.3f, b_factor=%1.3f\n",
+			r_factor=%1.3f, g_factor=%1.3f, b_factor=%1.3f",
 					r, g, b, r_factor, g_factor, b_factor);
 	if (max_factor <= 1.4) {
 		for (x = 0; x < (size * 3); x += 3)
@@ -457,7 +457,7 @@ white_balance (unsigned char *data, unsigned int size, float saturation)
 
 	GP_DEBUG(
 	"White balance (dark): r=%1d, g=%1d, b=%1d, \
-			r_factor=%1.3f, g_factor=%1.3f, b_factor=%1.3f\n",
+			r_factor=%1.3f, g_factor=%1.3f, b_factor=%1.3f",
 				r, g, b, r_factor, g_factor, b_factor);
 
 	for (x = 0; x < (size * 3); x += 3)

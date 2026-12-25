@@ -285,7 +285,7 @@ ssize_t get_tf_packet(Camera *camera, struct tf_packet * packet, GPContext *cont
         return r;
 
     if(r < PACKET_HEAD_SIZE) {
-        gp_log (GP_LOG_DEBUG, "topfield", "Short read. %d bytes\n", r);
+        gp_log (GP_LOG_DEBUG, "topfield", "Short read. %d bytes", r);
         return -1;
     }
 
@@ -301,7 +301,7 @@ ssize_t get_tf_packet(Camera *camera, struct tf_packet * packet, GPContext *cont
         unsigned short len = get_u16(&packet->length);
 
         if(len < PACKET_HEAD_SIZE) {
-            gp_log (GP_LOG_DEBUG, "topfield", "Invalid packet length %04x\n", len);
+            gp_log (GP_LOG_DEBUG, "topfield", "Invalid packet length %04x", len);
             return -1;
         }
 
