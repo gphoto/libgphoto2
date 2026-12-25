@@ -2155,8 +2155,22 @@ ptp_unpack_EOS_events (PTPParams *params, const unsigned char* data, unsigned in
 				break;
 			}
 
-			if (!dpd || dpd_count == 0 || dpd_count >= 2<<16) /* buggy or exploit */
+			if (!dpd || dpd_count >= 2<<16) /* buggy or exploit */
 				break;
+
+			/* An empty list means none of the values can be set now, e.g. the
+			 * exposure compensation in M mode, or the shutter speed in Av mode:
+			 * drop the list sent before. Keep an enumeration without values, the
+			 * table code offers all of them. */
+			if (dpd_count == 0) {
+				if ((dpd->FormFlag == PTP_DPFF_Enumeration) && dpd->FORM.Enum.NumberOfValues) {
+					free (dpd->FORM.Enum.SupportedValue);
+					dpd->FORM.Enum.SupportedValue = NULL;
+					dpd->FORM.Enum.NumberOfValues = 0;
+					dpd->FormFlag = PTP_DPFF_None;
+				}
+				break;
+			}
 
 			dpd->FormFlag = PTP_DPFF_Enumeration;
 			dpd->FORM.Enum.NumberOfValues = dpd_count;
