@@ -411,7 +411,7 @@ gp_port_write (GPPort *port, const char *data, int size)
 
 	gp_log (GP_LOG_DATA, __func__, "Writing %i = 0x%x bytes to port...", size, size);
 
-	C_PARAMS (port && data);
+	C_PARAMS (port && data && size >= 0);
 	CHECK_INIT (port);
 
 	/* Check if we wrote all bytes */
@@ -446,7 +446,7 @@ gp_port_read (GPPort *port, char *data, int size)
 
 	gp_log (GP_LOG_DATA, __func__, "Reading %i = 0x%x bytes from port...", size, size);
 
-	C_PARAMS (port);
+	C_PARAMS (port && data && size >= 0);
 	CHECK_INIT (port);
 
 	/* Check if we read as many bytes as expected */
@@ -486,7 +486,7 @@ gp_port_check_int (GPPort *port, char *data, int size)
 
 	gp_log (GP_LOG_DATA, __func__, "Reading %i = 0x%x bytes from interrupt endpoint...", size, size);
 
-	C_PARAMS (port);
+	C_PARAMS (port && data && size >= 0);
 	CHECK_INIT (port);
 
 	/* Check if we read as many bytes as expected */
@@ -519,7 +519,7 @@ gp_port_check_int_fast (GPPort *port, char *data, int size)
 
 	gp_log (GP_LOG_DATA, __func__, "Reading %i = 0x%x bytes from interrupt endpoint...", size, size);
 
-	C_PARAMS (port);
+	C_PARAMS (port && data && size >= 0);
 	CHECK_INIT (port);
 
 	/* Check if we read as many bytes as expected */
@@ -553,7 +553,8 @@ gp_port_check_int_fast (GPPort *port, char *data, int size)
 int
 gp_port_set_timeout (GPPort *port, int timeout)
 {
-	C_PARAMS (port);
+	/* The port libraries would take it for either no time or forever. */
+	C_PARAMS (port && timeout >= 0);
 
 	GP_LOG_D ("Setting port timeout to %i milliseconds.", timeout);
 	port->timeout = timeout;
@@ -887,10 +888,12 @@ gp_port_usb_msg_write (GPPort *port, int request, int value, int index,
 {
 	int retval;
 
+	/* No data stage needs no buffer, but a negative size is no size. */
+	C_PARAMS (port && size >= 0 && (bytes || !size));
+
 	GP_LOG_DATA (bytes, size, "Writing message (request=0x%x value=0x%x index=0x%x size=%i=0x%x):",
 		     request, value, index, size, size);
 
-	C_PARAMS (port);
 	CHECK_INIT (port);
 
 	CHECK_SUPP (port, "msg_write", port->pc->ops->msg_write);
@@ -920,10 +923,12 @@ gp_port_usb_msg_read (GPPort *port, int request, int value, int index,
 {
 	int retval;
 
+	/* No data stage needs no buffer, but a negative size is no size. */
+	C_PARAMS (port && size >= 0 && (bytes || !size));
+
 	gp_log (GP_LOG_DATA, __func__, "Reading message (request=0x%x value=0x%x index=0x%x size=%i=0x%x)...",
 		request, value, index, size, size);
 
-	C_PARAMS (port);
 	CHECK_INIT (port);
 
 	CHECK_SUPP (port, "msg_read", port->pc->ops->msg_read);
@@ -960,13 +965,15 @@ gp_port_usb_msg_interface_write (GPPort *port, int request,
 {
 	int retval;
 
+	/* No data stage needs no buffer, but a negative size is no size. */
+	C_PARAMS (port && size >= 0 && (bytes || !size));
+
 	GP_LOG_DATA (bytes, size, "Writing message (request=0x%x value=0x%x index=0x%x size=%i=0x%x)...",
 		     request, value, index, size, size);
 
-	C_PARAMS (port);
 	CHECK_INIT (port);
 
-	CHECK_SUPP (port, "msg_build", port->pc->ops->msg_interface_write);
+	CHECK_SUPP (port, "msg_interface_write", port->pc->ops->msg_interface_write);
 	retval = port->pc->ops->msg_interface_write(port, request,
 			value, index, bytes, size);
 	CHECK_RESULT (retval);
@@ -995,13 +1002,15 @@ gp_port_usb_msg_interface_read (GPPort *port, int request, int value, int index,
 {
 	int retval;
 
+	/* No data stage needs no buffer, but a negative size is no size. */
+	C_PARAMS (port && size >= 0 && (bytes || !size));
+
 	gp_log (GP_LOG_DATA, __func__, "Reading message (request=0x%x value=0x%x index=0x%x size=%i=0x%x)...",
 		request, value, index, size, size);
 
-	C_PARAMS (port);
 	CHECK_INIT (port);
 
-	CHECK_SUPP (port, "msg_read", port->pc->ops->msg_interface_read);
+	CHECK_SUPP (port, "msg_interface_read", port->pc->ops->msg_interface_read);
 	retval = port->pc->ops->msg_interface_read (port, request,
 			value, index, bytes, size);
 	CHECK_RESULT (retval);
@@ -1038,13 +1047,15 @@ gp_port_usb_msg_class_write (GPPort *port, int request,
 {
 	int retval;
 
+	/* No data stage needs no buffer, but a negative size is no size. */
+	C_PARAMS (port && size >= 0 && (bytes || !size));
+
 	GP_LOG_DATA (bytes, size, "Writing message (request=0x%x value=0x%x index=0x%x size=%i=0x%x):",
 		     request, value, index, size, size);
 
-	C_PARAMS (port);
 	CHECK_INIT (port);
 
-	CHECK_SUPP (port, "msg_build", port->pc->ops->msg_class_write);
+	CHECK_SUPP (port, "msg_class_write", port->pc->ops->msg_class_write);
 	retval = port->pc->ops->msg_class_write(port, request,
 			value, index, bytes, size);
 	CHECK_RESULT (retval);
@@ -1073,13 +1084,15 @@ gp_port_usb_msg_class_read (GPPort *port, int request, int value, int index,
 {
 	int retval;
 
+	/* No data stage needs no buffer, but a negative size is no size. */
+	C_PARAMS (port && size >= 0 && (bytes || !size));
+
 	gp_log (GP_LOG_DATA, __func__, "Reading message (request=0x%x value=0x%x index=0x%x size=%i=0x%x)...",
 		request, value, index, size, size);
 
-	C_PARAMS (port);
 	CHECK_INIT (port);
 
-	CHECK_SUPP (port, "msg_read", port->pc->ops->msg_class_read);
+	CHECK_SUPP (port, "msg_class_read", port->pc->ops->msg_class_read);
 	retval = port->pc->ops->msg_class_read (port, request,
 			value, index, bytes, size);
 	CHECK_RESULT (retval);
@@ -1143,11 +1156,14 @@ int gp_port_send_scsi_cmd (GPPort *port, int to_dev,
 {
 	int retval;
 
+	/* Before logging the buffers: they must be there, and that large. */
+	C_PARAMS (port && cmd && cmd_size > 0 && sense && sense_size > 0 &&
+		  data_size >= 0 && (data || !data_size));
+
 	GP_LOG_DATA (cmd, cmd_size, "Sending scsi cmd:");
 	if (to_dev && data_size)
 		GP_LOG_DATA (data, data_size, "with scsi cmd data:");
 
-	C_PARAMS (port);
 	CHECK_INIT (port);
 
 	memset (sense, 0, sense_size);
@@ -1157,7 +1173,10 @@ int gp_port_send_scsi_cmd (GPPort *port, int to_dev,
 
 	GP_LOG_D ("scsi cmd result: %d", retval);
 
-	if (sense[0] != 0) {
+	/* Decoded up to byte 17, as fixed format sense data, if there are */
+	if (sense[0] != 0 && sense_size < 18) {
+		GP_LOG_DATA (sense, sense_size, "sense data:");
+	} else if (sense[0] != 0) {
 		GP_LOG_DATA (sense, sense_size, "sense data:");
 		/* https://secure.wikimedia.org/wikipedia/en/wiki/Key_Code_Qualifier */
 		GP_LOG_D ("sense decided:");
