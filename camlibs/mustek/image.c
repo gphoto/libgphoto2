@@ -23,6 +23,9 @@
  */
 
 #include <string.h>
+
+#include <gphoto2/gphoto2-port-log.h>
+
 #include "image.h"
 #include "print.h"
 
@@ -174,7 +177,7 @@ static const unsigned char SOF_SOS3[33]=
  */
 int mdc800_correctImageData (unsigned char* buffer, int thumbnail,int quality,int location)
 {
-	printCError ("(mdc800_correctImageData) thumbnail:%i quality:%i location:%i \n", thumbnail, quality, location);
+	GP_LOG_D ("thumbnail:%i quality:%i location:%i", thumbnail, quality, location);
 	if (thumbnail)
 	{
 		if (location == 1)
