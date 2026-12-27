@@ -29,3 +29,9 @@ updates:
       interval: "weekly"
     # Allow up to 3 opened pull requests for github-actions versions
     open-pull-requests-limit: 3
+    groups:
+      # All CodeQL sub-actions need to be on the same version,
+      # so update them together in a single pull request
+      codeql:
+        patterns:
+          - "github/codeql-action/*"
