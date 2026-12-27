@@ -156,16 +156,23 @@ bool dp_init_calibration(Camera *camera, bool force)
 	for (i = 0; i < CAL_SIZE; i += 3)
 		if (camera->pl->lut[i].data[1] != 0xff)	/* [1] because first byte of first LUT is always 0x18 */
 			break;
-	for (j = 0; j < i; j += 3)	/* copy in 3-LUT (RGB) chunks */
-		memcpy(camera->pl->lut[j].data, camera->pl->lut[i].data, 3 * sizeof(struct lut));
+	if (i < CAL_SIZE) {
+		for (j = 0; j < i; j += 3)	/* copy in 3-LUT (RGB) chunks */
+			memcpy(camera->pl->lut[j].data, camera->pl->lut[i].data, 3 * sizeof(struct lut));
+	}
 
 	for (i = CAL_SIZE - 1; i >= 0; i -= 3)
 		if (camera->pl->lut[i].data[1] != 0xff)
 			break;
-	i -= 2;
-	for (j = i + 3; j < CAL_SIZE; j += 3) /* copy in 3-LUT (RGB) chunks */
-		memcpy(camera->pl->lut[j].data, camera->pl->lut[i].data, 3 * sizeof(struct lut));
 
+	if (i < 0)
+		goto err_close;
+
+	if (i < CAL_SIZE - 1)  {
+		i -= 2;
+		for (j = i + 3; j < CAL_SIZE; j += 3) /* copy in 3-LUT (RGB) chunks */
+			memcpy(camera->pl->lut[j].data, camera->pl->lut[i].data, 3 * sizeof(struct lut));
+	}
 	ret = true;
 
 err_close:
