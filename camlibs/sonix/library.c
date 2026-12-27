@@ -252,7 +252,9 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 		numframes = 0;
 		framestart[0] = 0;
 		p_buf = data;
-		while (p_buf < data + buffersize+64) {
+		while ((p_buf < data + buffersize+64) &&
+			(numframes + 1 < sizeof(framestart)/sizeof(framestart[0]))
+		) {
 			endpoint = 12;
 			while ( !((p_buf[endpoint-12]==0xff) &&
 					(p_buf[endpoint-11]==0xff) &&
