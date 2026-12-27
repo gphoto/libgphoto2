@@ -159,7 +159,7 @@ bool dp_init_calibration(Camera *camera, bool force)
 	for (j = 0; j < i; j += 3)	/* copy in 3-LUT (RGB) chunks */
 		memcpy(camera->pl->lut[j].data, camera->pl->lut[i].data, 3 * sizeof(struct lut));
 
-	for (i = CAL_SIZE - 1; i >= 0; i--)
+	for (i = CAL_SIZE - 1; i >= 0; i -= 3)
 		if (camera->pl->lut[i].data[1] != 0xff)
 			break;
 	i -= 2;
