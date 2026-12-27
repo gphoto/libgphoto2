@@ -65,7 +65,7 @@ bool dp_init_cache(Camera *camera)
 		goto err_free;
 	}
 
-	sprintf(camera->pl->cache_file, "%s/.cache/docupen-%s.bin", getenv("HOME"), camera->pl->info.serialno);
+	sprintf(camera->pl->cache_file, "%s/.cache/docupen-%.*s.bin", getenv("HOME"), SERIALNO_LEN, camera->pl->info.serialno);
 	camera->pl->cache = fopen(camera->pl->cache_file, "a+");
 	if (!camera->pl->cache) {
 		perror("fopen");

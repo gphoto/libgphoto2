@@ -115,7 +115,7 @@ bool dp_init_calibration(Camera *camera, bool force)
 	lut_file = malloc(64 + strlen(getenv("HOME")));
 	if (!lut_file)
 		return false;
-	sprintf(lut_file, "%s/.cache/docupen-%s.lut", getenv("HOME"), camera->pl->info.serialno);
+	sprintf(lut_file, "%s/.cache/docupen-%.*s.lut", getenv("HOME"), SERIALNO_LEN, camera->pl->info.serialno);
 
 	FILE *lut = fopen(lut_file, "a+");
 	if (!lut) {
