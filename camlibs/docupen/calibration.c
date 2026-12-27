@@ -153,7 +153,7 @@ bool dp_init_calibration(Camera *camera, bool force)
 	 * edges not having properly calibrated colors.
 	 * Find first and last non-empty LUTs and copy over the empty ones.
 	 */
-	for (i = 0; i < CAL_SIZE; i++)
+	for (i = 0; i < CAL_SIZE; i += 3)
 		if (camera->pl->lut[i].data[1] != 0xff)	/* [1] because first byte of first LUT is always 0x18 */
 			break;
 	for (j = 0; j < i; j += 3)	/* copy in 3-LUT (RGB) chunks */
