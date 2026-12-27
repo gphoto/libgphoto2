@@ -120,13 +120,13 @@ delete_file_func (CameraFilesystem *fs, const char *folder,
 	ret = mdc800_setTarget (camera,1);
 	if (ret!=GP_OK)
 	{
-		printAPIError ("(mdc800_delete_image) can't set Target\n");
+		GP_LOG_E ("can't set Target");
 		return ret;
 	}
 	ret = mdc800_io_sendCommand(camera->port, COMMAND_DELETE_IMAGE,nr/100,(nr%100)/10,nr%10,0,0);
 	if (ret != GP_OK)
 	{
-		printAPIError ("(mdc800_delete_image ) deleting Image %i fails !.\n",nr);
+		GP_LOG_E ("deleting Image %i fails!",nr);
 		return ret;
 	}
 	return GP_OK;

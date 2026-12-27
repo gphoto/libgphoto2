@@ -88,7 +88,7 @@ static int mdc800_usb_readFromIrq (GPPort *port,int type,unsigned char* data,int
 		ret = gp_port_check_int(port,(char*)data,8);
 		if (ret!=8)
 		{
-			printCError ("(mdc800_usb_readFromIRQ) reading bytes from irq fails (%d)\n",ret);
+			GP_LOG_E ("reading bytes from irq fails (%d)",ret);
 			return ret;
 		}
 		if (0) {
@@ -125,7 +125,7 @@ static int mdc800_usb_readFromIrq (GPPort *port,int type,unsigned char* data,int
 		}
 	}
 	/* Timeout */
-	printCError ("(mdc800_usb_readFromIrq) timeout\n");
+	GP_LOG_E ("timeout");
 	return GP_ERROR_IO;
 }
 
@@ -145,12 +145,12 @@ int mdc800_usb_sendCommand(GPPort*port,unsigned char*command,unsigned char*buffe
 
 	ret = mdc800_usb_readFromIrq(port,0,tmp_buffer,MDC800_DEFAULT_TIMEOUT);
 	if (ret != GP_OK) {
-		fprintf(stderr, "Camera did not get ready before mdc800_usb_sendCommand!\n");
+		GP_LOG_E ("camera did not get ready before sending the command (%d)", ret);
 	}
 
 	if ((ret=gp_port_write(port,(char*)command,8)) != 8)
 	{
-		printCError ("(mdc800_usb_sendCommand) sending Command fails (%d)!\n",ret);
+		GP_LOG_E ("sending Command fails (%d)!",ret);
 		return ret;
 	}
 
@@ -162,7 +162,7 @@ int mdc800_usb_sendCommand(GPPort*port,unsigned char*command,unsigned char*buffe
 		gp_port_set_timeout (port, 2000);
 		if (gp_port_read (port,(char*)buffer,64) != 64)
 		{
-			printCError ("(mdc800_usb_sendCommand) requesting 64Byte dummy data fails.\n");
+			GP_LOG_E ("requesting 64Byte dummy data fails.");
 			return GP_ERROR_IO;
 		}
 		fprintf(stderr,"got 64 byte\n");
@@ -172,7 +172,7 @@ int mdc800_usb_sendCommand(GPPort*port,unsigned char*command,unsigned char*buffe
 			{
 				if (gp_port_read(port,(char*)(buffer+readen),64) != 64)
 				{
-					printCError ("(mdc800_usb_sendCommand) reading image data fails.\n");
+					GP_LOG_E ("reading image data fails.");
 					return 0;
 				}
 				fprintf(stderr,"got 64 byte\n");
@@ -187,7 +187,7 @@ int mdc800_usb_sendCommand(GPPort*port,unsigned char*command,unsigned char*buffe
 			if (ret != GP_OK)
 			{
 				/* Reading fails */
-				printCError ("(mdc800_usb_sendCommand) receiving answer fails (%d).\n",ret);
+				GP_LOG_E ("receiving answer fails (%d).",ret);
 				return ret;
 			}
 			memcpy(buffer,tmp_buffer,length);
@@ -199,7 +199,7 @@ int mdc800_usb_sendCommand(GPPort*port,unsigned char*command,unsigned char*buffe
 	if (ret!=GP_OK)
 	{
 		/* Reading fails */
-		printCError ("(mdc800_usb_sendCommand) camera didn't get ready in the defined intervall ?!\n");
+		GP_LOG_E ("camera didn't get ready in the defined interval");
 		return ret;
 	}
 #endif

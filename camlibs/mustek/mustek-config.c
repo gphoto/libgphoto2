@@ -486,14 +486,14 @@ int mdc800_configure ()
 			{
 				if (mdc800_setupConfig () != 0)
 				{
-					printAPIError ("(mdc800_configure) Error sending Configuration to Camera\n");
+					GP_LOG_E ("Error sending Configuration to Camera");
 					mdc800_close ();
 				}
 			}
 		}
 		else
 		{
-			printAPIError ("(mdc800_configure) Error receiving Configuration from Camera\n");
+			GP_LOG_E ("Error receiving Configuration from Camera");
 			mdc800_close ();
 		}
 		mdc800_disposeDialog ();
