@@ -87,7 +87,7 @@ camera_summary (Camera *camera, CameraText *summary, GPContext *context)
 {
 	int num_pics;
 	num_pics = camera->pl->nb_entries;
-	GP_DEBUG("camera->pl->nb_entries = %i\n",camera->pl->nb_entries);
+	GP_DEBUG("camera->pl->nb_entries = %i",camera->pl->nb_entries);
 	sprintf (summary->text,_("This camera contains a Jeilin JL2005A chipset.\n"
 			"The number of photos in it is %i. \n"), num_pics);
 	return GP_OK;
@@ -164,19 +164,19 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	unsigned char gtable[256];
 	unsigned char temp;
 
-	GP_DEBUG ("Downloading pictures!\n");
+	GP_DEBUG ("Downloading pictures!");
 
 	/* These are cheap cameras. There ain't no EXIF data. So kill this. */
 	if (GP_FILE_TYPE_EXIF == type) return GP_ERROR_FILE_EXISTS;
 	/* Get the number of the photo on the camera */
 	k = gp_filesystem_number (camera->fs, "/", filename, context);
-	GP_DEBUG ("Filesystem number is %i\n",k);
+	GP_DEBUG ("Filesystem number is %i",k);
 	b = jl2005a_get_pic_data_size(camera->port, k);
-	GP_DEBUG("b = %i = 0x%x bytes\n", b,b);
+	GP_DEBUG("b = %i = 0x%x bytes", b,b);
 	w = jl2005a_get_pic_width(camera->port);
-	GP_DEBUG ("width is %i\n", w);
+	GP_DEBUG ("width is %i", w);
 	h = jl2005a_get_pic_height(camera->port);
-	GP_DEBUG ("height is %i\n", h);
+	GP_DEBUG ("height is %i", h);
 
 	/* sanity check against bad usb devices */
 	if ((w ==0) || (w > 1024) || (h == 0) || (h > 1024)) {
@@ -185,7 +185,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	}
 
 	if (b < w*h+5) {
-		GP_DEBUG ("b is %i, while w*h+5 is %i\n", b, w*h+5);
+		GP_DEBUG ("b is %i, while w*h+5 is %i", b, w*h+5);
 		return GP_ERROR_CORRUPTED_DATA;
 	}
 
@@ -264,7 +264,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	size = strlen ((char *)ppm);
 	ptr = ppm + size;
 	size = size + (w * h * 3);
-	GP_DEBUG ("size = %i, w = %d, h = %d\n", size, w,h );
+	GP_DEBUG ("size = %i, w = %d, h = %d", size, w,h );
 	gp_ahd_decode (p_data, w , h, ptr, BAYER_TILE_BGGR);
 
 	free(p_data);
@@ -310,7 +310,7 @@ camera_init(Camera *camera, GPContext *context)
 	camera->functions->about	= camera_about;
 	camera->functions->exit		= camera_exit;
 
-	GP_DEBUG ("Initializing the camera\n");
+	GP_DEBUG ("Initializing the camera");
 	ret = gp_port_get_settings(camera->port,&settings);
 	if (ret < 0) return ret;
 
@@ -332,9 +332,9 @@ camera_init(Camera *camera, GPContext *context)
 	ret = gp_port_set_settings(camera->port,settings);
 	if (ret < 0) return ret;
 
-	GP_DEBUG("interface = %i\n", settings.usb.interface);
-	GP_DEBUG("inep = %x\n", settings.usb.inep);
-	GP_DEBUG("outep = %x\n", settings.usb.outep);
+	GP_DEBUG("interface = %i", settings.usb.interface);
+	GP_DEBUG("inep = %x", settings.usb.inep);
+	GP_DEBUG("outep = %x", settings.usb.outep);
 
 	/* Tell the CameraFilesystem where to get lists from */
 	gp_filesystem_set_funcs (camera->fs, &fsfuncs, camera);

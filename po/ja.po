@@ -505,10 +505,10 @@ msgstr "フラッシュドライブを取得できませんでした"
 
 #: camlibs/canon/library.c:1371 camlibs/canon/library.c:1484
 msgid ""
-"Could not upload, no free folder name available!\n"
+"Could not upload, no free folder name available! "
 "999CANON folder name exists and has an AUT_9999.JPG picture in it."
 msgstr ""
-"アップロードできませんでした。使われていないフォルダ名がありません！\n"
+"アップロードできませんでした。使われていないフォルダ名がありません！"
 "フォルダ 999CANON は既に存在しており、画像 AUT_9999.JPG がその中にあります。"
 
 #: camlibs/canon/library.c:1393 camlibs/canon/library.c:1504
@@ -1738,12 +1738,12 @@ msgstr ""
 
 #: camlibs/gsmart300/library.c:207 camlibs/spca50x/library.c:573
 #, c-format
-msgid "Unsupported port type: %d. This driver only works with USB cameras.\n"
-msgstr "サポートしていないポートの種類: %d 【このドライバは USB カメラでのみ動作します】\n"
+msgid "Unsupported port type: %d. This driver only works with USB cameras."
+msgstr "サポートしていないポートの種類: %d 【このドライバは USB カメラでのみ動作します】"
 
 #: camlibs/gsmart300/library.c:224 camlibs/spca50x/library.c:631
-msgid "Could not reset camera.\n"
-msgstr "カメラをリセットできませんでした\n"
+msgid "Could not reset camera."
+msgstr "カメラをリセットできませんでした"
 
 #: camlibs/gsmart300/library.c:335 camlibs/spca50x/library.c:511
 #, fuzzy, c-format

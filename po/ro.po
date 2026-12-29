@@ -722,10 +722,10 @@ msgstr "Nu s-a putut obține litera unității cardului de memorie flash"
 
 #: camlibs/canon/library.c:1371 camlibs/canon/library.c:1486
 msgid ""
-"Could not upload, no free folder name available!\n"
+"Could not upload, no free folder name available! "
 "999CANON folder name exists and has an AUT_9999.JPG picture in it."
 msgstr ""
-"Nu s-a putut încărca, nu există un nume de dosar liber disponibil!\n"
+"Nu s-a putut încărca, nu există un nume de dosar liber disponibil! "
 "Numele de dosar 999CANON există, și are o imagine AUT_9999.JPG în el."
 
 #: camlibs/canon/library.c:1393 camlibs/canon/library.c:1506
@@ -2109,12 +2109,12 @@ msgstr ""
 
 #: camlibs/gsmart300/library.c:194 camlibs/spca50x/library.c:561
 #, c-format
-msgid "Unsupported port type: %d. This driver only works with USB cameras.\n"
-msgstr "Tip de port neacceptat: %d. Acest controlor funcționează numai cu camere USB.\n"
+msgid "Unsupported port type: %d. This driver only works with USB cameras."
+msgstr "Tip de port neacceptat: %d. Acest controlor funcționează numai cu camere USB."
 
 #: camlibs/gsmart300/library.c:211 camlibs/spca50x/library.c:618
-msgid "Could not reset camera.\n"
-msgstr "Nu s-a putut reinițializa camera.\n"
+msgid "Could not reset camera."
+msgstr "Nu s-a putut reinițializa camera."
 
 #: camlibs/gsmart300/library.c:317 camlibs/spca50x/library.c:499
 #, c-format

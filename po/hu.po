@@ -345,10 +345,10 @@ msgstr "Nem sikerült lekérdezni a Flash meghajtó betűjelét"
 #: camlibs/canon/library.c:1094 camlibs/canon/library.c:1202
 #, fuzzy
 msgid ""
-"Could not upload, no free folder name available!\n"
+"Could not upload, no free folder name available! "
 "999CANON folder name exists and has an AUT_9999.JPG picture in it."
 msgstr ""
-"A feltöltés nem sikerült, nincs szabad könyvtárnév.\n"
+"A feltöltés nem sikerült, nincs szabad könyvtárnév. "
 "A 999CANON könyvtár létezik, és található benne egy AUT 9999.JPG nevű kép."
 
 #: camlibs/canon/library.c:1116 camlibs/canon/library.c:1222
@@ -1362,8 +1362,8 @@ msgstr ""
 "működik.\n"
 
 #: camlibs/gsmart300/library.c:216 camlibs/spca50x/library.c:628
-msgid "Could not reset camera.\n"
-msgstr "A kamerát nem sikerült alapállapotba hozni.\n"
+msgid "Could not reset camera."
+msgstr "A kamerát nem sikerült alapállapotba hozni."
 
 #: camlibs/gsmart300/library.c:346 camlibs/spca50x/library.c:516
 #, c-format
@@ -6140,10 +6140,10 @@ msgstr ""
 
 #: camlibs/spca50x/library.c:571
 #, c-format
-msgid "Unsupported port type: %d. This driver only works with USB cameras.\n"
+msgid "Unsupported port type: %d. This driver only works with USB cameras."
 msgstr ""
 "Nem támogatott porttípus: %d. Ez a meghajtó csak USB-alapú kamerákkal "
-"működik.\n"
+"működik."
 
 #: camlibs/sq905/library.c:124
 #, c-format

@@ -128,14 +128,14 @@ gsmart300_request_file (CameraPrivateLibrary * lib, CameraFile *file,
 	qIndex = p[7] & 0x07;
 
 	if (qIndex >= 5) {
-		GP_DEBUG("qIndex %d is larger or equal than 5\n", qIndex);
+		GP_DEBUG("qIndex %d is larger or equal than 5", qIndex);
 		return GP_ERROR_CORRUPTED_DATA;
 	}
 
 	file_size = data_size + GSMART_JPG_DEFAULT_HEADER_LENGTH + 1024 * 10;
 
 	if (flash_size < data_size) {
-		GP_DEBUG("flash_size %d is smaller than data_size %d\n", flash_size, data_size);
+		GP_DEBUG("flash_size %d is smaller than data_size %d", flash_size, data_size);
 		return GP_ERROR_CORRUPTED_DATA;
 	}
 

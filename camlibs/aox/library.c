@@ -171,8 +171,8 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	num_hi_pics = aox_get_num_hi_pics(camera->pl->info);
 
 
-	GP_DEBUG("There are %i compressed photos\n", num_lo_pics);
-	GP_DEBUG("There are %i hi-res photos\n", num_hi_pics);
+	GP_DEBUG("There are %i compressed photos", num_lo_pics);
+	GP_DEBUG("There are %i hi-res photos", num_hi_pics);
 
 	if ( (k < num_lo_pics) ) {
 		n = k;
@@ -188,7 +188,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 						num_hi_pics, n, k);
 	if (len < GP_OK) return len;
 
-	GP_DEBUG("len = %i\n", len);
+	GP_DEBUG("len = %i", len);
 	data = malloc(len);
 	if (!data) {
 		printf("Malloc failed\n"); return 0;}
@@ -210,7 +210,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 		if (w == 640) {
 
 			if (len < 0x98 + w*h) {
-				GP_DEBUG("len %d is less than expected %d\n", len, 0x98+w*h);
+				GP_DEBUG("len %d is less than expected %d", len, 0x98+w*h);
 				return GP_ERROR;
 			}
 
@@ -299,13 +299,13 @@ camera_init(Camera *camera, GPContext *context)
 	camera->functions->about        = camera_about;
 	camera->functions->exit	    = camera_exit;
 
-	GP_DEBUG ("Initializing the camera\n");
+	GP_DEBUG ("Initializing the camera");
 	ret = gp_port_get_settings(camera->port,&settings);
 	if (ret < 0) return ret;
 
 	ret = gp_camera_get_abilities(camera, &abilities);
 	if (ret < 0) return ret;
-	GP_DEBUG("product number is 0x%x\n", abilities.usb_product);
+	GP_DEBUG("product number is 0x%x", abilities.usb_product);
 
 	switch (camera->port->type) {
 		case GP_PORT_SERIAL:
@@ -324,9 +324,9 @@ camera_init(Camera *camera, GPContext *context)
 	ret = gp_port_set_settings(camera->port,settings);
 	if (ret < 0) return ret;
 
-	GP_DEBUG("interface = %i\n", settings.usb.interface);
-	GP_DEBUG("inep = %x\n", settings.usb.inep);
-	GP_DEBUG("outep = %x\n", settings.usb.outep);
+	GP_DEBUG("interface = %i", settings.usb.interface);
+	GP_DEBUG("inep = %x", settings.usb.inep);
+	GP_DEBUG("outep = %x", settings.usb.outep);
 
 	/* Tell the CameraFilesystem where to get lists from */
 	gp_filesystem_set_funcs (camera->fs, &fsfuncs, camera);

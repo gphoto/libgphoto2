@@ -103,6 +103,6 @@ int dlink_dsc350f_postprocessing_and_flip_both (int width, int height, unsigned 
 	*/
 
 	/* show the color range of image in debug mode. */
-	GP_DEBUG("\nred low = %d high = %d\ngreen low = %d high = %d\nblue low = %d high = %d\n", lowred,hired, lowgreen,higreen, lowblue,hiblue);
+	GP_DEBUG("red low = %d high = %d, green low = %d high = %d, blue low = %d high = %d", lowred,hired, lowgreen,higreen, lowblue,hiblue);
 	return GP_OK;
 }

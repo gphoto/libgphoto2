@@ -70,7 +70,7 @@ mars_init (Camera *camera, GPPort *port, Info *info)
 	unsigned char status = 0;
 	memset(info,0, sizeof(*info));
 	memset(c,0,sizeof(c));
-	GP_DEBUG("Running mars_init\n");
+	GP_DEBUG("Running mars_init");
 
 	/* Init routine done twice, usually. First time is a dry run. But if
 	 * camera reports 0x02 it is "jammed" and we must clear it.
@@ -83,7 +83,7 @@ mars_init (Camera *camera, GPPort *port, Info *info)
 	}
 	else {
 		status = mars_routine (info, port, INIT, 0);
-		GP_DEBUG("status = 0x%x\n", status);
+		GP_DEBUG("status = 0x%x", status);
 	}
 
 	/* Not a typo. This _will_ download the config data ;) */
@@ -96,7 +96,7 @@ mars_init (Camera *camera, GPPort *port, Info *info)
 	else
 		memmove(info, info + 144, 0x1f70); /* Saving config */
 
-	GP_DEBUG("Leaving mars_init\n");
+	GP_DEBUG("Leaving mars_init");
 	return GP_OK;
 }
 
@@ -107,7 +107,7 @@ mars_get_num_pics      (Info *info)
 
 	for (i = 0; i < 0x3fe; i++)
 		if ( !(0xff - info[8*i]) )  {
-			GP_DEBUG ( "i is %i\n", i);
+			GP_DEBUG ( "i is %i", i);
 			memcpy(info+0x1ff0, "i", 1);
 			return i;
 		}
@@ -128,7 +128,7 @@ set_usb_in_endpoint (Camera *camera, int inep)
 	GPPortSettings settings;
 	gp_port_get_settings ( camera ->port, &settings);
 	settings.usb.inep = inep;
-	GP_DEBUG("inep reset to %02X\n", inep);
+	GP_DEBUG("inep reset to %02X", inep);
 	return gp_port_set_settings ( camera ->port, settings);
 }
 
@@ -429,16 +429,16 @@ mars_white_balance (unsigned char *data, unsigned int size, float saturation,
 	}
 	new_gamma = sqrt((double) (x * 1.5) / (double) (size * 3));
 	x=0;
-	GP_DEBUG("Provisional gamma correction = %1.2f\n", new_gamma);
+	GP_DEBUG("Provisional gamma correction = %1.2f", new_gamma);
 	/* Recalculate saturation factor for later use. */
 	saturation=saturation*new_gamma*new_gamma;
-	GP_DEBUG("saturation = %1.2f\n", saturation);
+	GP_DEBUG("saturation = %1.2f", saturation);
 	if(new_gamma >= 1.0)
 		gamma = new_gamma;
 	else
 		gamma = image_gamma;
 
-	GP_DEBUG("Gamma correction = %1.2f\n", gamma);
+	GP_DEBUG("Gamma correction = %1.2f", gamma);
 	gp_gamma_fill_table(gtable, gamma);
 
 	/* ---------------- BRIGHT DOTS ------------------- */
@@ -464,7 +464,7 @@ mars_white_balance (unsigned char *data, unsigned int size, float saturation,
 		g_factor = (g_factor / max_factor) * 2.5;
 		b_factor = (b_factor / max_factor) * 2.5;
 	}
-	GP_DEBUG("White balance (bright): r=%1d, g=%1d, b=%1d, fr=%1.3f, fg=%1.3f, fb=%1.3f\n", r, g, b, r_factor, g_factor, b_factor);
+	GP_DEBUG("White balance (bright): r=%1d, g=%1d, b=%1d, fr=%1.3f, fg=%1.3f, fb=%1.3f", r, g, b, r_factor, g_factor, b_factor);
 	if (max_factor <= 2.5) {
 		for (x = 0; x < (size * 3); x += 3)
 		{
@@ -507,7 +507,7 @@ mars_white_balance (unsigned char *data, unsigned int size, float saturation,
 		b_factor = (b_factor / max_factor) * 1.15;
 	}
 	GP_DEBUG(
-	"White balance (dark): r=%1d, g=%1d, b=%1d, fr=%1.3f, fg=%1.3f, fb=%1.3f\n",
+	"White balance (dark): r=%1d, g=%1d, b=%1d, fr=%1.3f, fg=%1.3f, fb=%1.3f",
 				r, g, b, r_factor, g_factor, b_factor);
 
 	for (x = 0; x < (size * 3); x += 3)

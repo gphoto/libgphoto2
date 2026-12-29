@@ -167,7 +167,7 @@ pdc320_simple_reply (GPPort *port, const unsigned char expcode,
 
 	CR (gp_port_read (port, (char *)reply, 1));
 	if (reply[0] != expcode) {
-		GP_DEBUG("*** reply got 0x%02x, expected 0x%02x\n",
+		GP_DEBUG("*** reply got 0x%02x, expected 0x%02x",
 			reply[0], expcode
 		);
 		return GP_ERROR;
@@ -176,7 +176,7 @@ pdc320_simple_reply (GPPort *port, const unsigned char expcode,
 	CR (gp_port_read (port, (char *)csum, 2));
 	calccsum = pdc320_calc_checksum (reply, replysize);
 	if (calccsum != ((csum[1] << 8) | csum[0])) {
-		GP_DEBUG("csum %x vs %x\n",calccsum,((csum[0]<<8)|csum[1]));
+		GP_DEBUG("csum %x vs %x",calccsum,((csum[0]<<8)|csum[1]));
 		return GP_ERROR;
 	}
 	return GP_OK;
@@ -407,22 +407,22 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 		break;
 	case GP_FILE_TYPE_NORMAL:
 	default:
-		GP_DEBUG ("Using Nathan Stenzel's experimental jpeg.c\n");
-		GP_DEBUG ("About to make jpeg header\n");
+		GP_DEBUG ("Using Nathan Stenzel's experimental jpeg.c");
+		GP_DEBUG ("About to make jpeg header");
 		width = data[4]*256 + data[5];
 		height = data[2]*256 + data[3];
-		GP_DEBUG ("Width=%i\tHeight=%i\n", width, height);
+		GP_DEBUG ("Width=%i\tHeight=%i", width, height);
 		myjpeg = gpi_jpeg_header(width,height/2, 0x11,0x11,0x21, 1,0,0, &chrominance, &luminance,
 		    0,0,0, gpi_jpeg_chunk_new_filled(HUFF_00),
 		    gpi_jpeg_chunk_new_filled(HUFF_10), NULL, NULL);
-		GP_DEBUG ("Turning the picture data into a chunk data type\n");
+		GP_DEBUG ("Turning the picture data into a chunk data type");
 		tempchunk = gpi_jpeg_chunk_new(size);
 		tempchunk->data = data;
-		GP_DEBUG ("Adding the picture data to the jpeg structure\n");
+		GP_DEBUG ("Adding the picture data to the jpeg structure");
 		gpi_jpeg_add_marker(myjpeg, tempchunk, 6, size-1);
-		GP_DEBUG ("Writing the jpeg file\n");
+		GP_DEBUG ("Writing the jpeg file");
 		gpi_jpeg_write(file, filename, myjpeg);
-		GP_DEBUG ("Cleaning up the mess\n");
+		GP_DEBUG ("Cleaning up the mess");
 		gpi_jpeg_destroy(myjpeg);
 		free (tempchunk);
 		break;

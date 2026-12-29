@@ -129,7 +129,7 @@ static const unsigned char zigzag[64] =
       unsigned char __c; \
       if (stream >= priv->stream_end) { \
 	snprintf(priv->error_string, sizeof(priv->error_string), \
-	  "fill_nbits error: need %u more bits\n", \
+	  "fill_nbits error: need %u more bits", \
 	  nbits_wanted - nbits_in_reservoir); \
 	longjmp(priv->jump_state, -EIO); \
       } \
@@ -215,7 +215,7 @@ static int get_next_huffman_code(struct jdec_private *priv, struct huffman_table
      }
    }
   snprintf(priv->error_string, sizeof(priv->error_string),
-    "unknown huffman code: %08x\n", (unsigned int)hcode);
+    "unknown huffman code: %08x", (unsigned int)hcode);
   longjmp(priv->jump_state, -EIO);
   return 0;
 }
@@ -355,7 +355,7 @@ static int build_huffman_table(struct jdec_private *priv, const unsigned char *b
 	int slowtable_index = code_size-HUFFMAN_HASH_NBITS-1;
 
 	if (slowtable_used[slowtable_index] == 254)
-	  error("slow Huffman table overflow\n");
+	  error("slow Huffman table overflow");
 
 	table->slowtable[slowtable_index][slowtable_used[slowtable_index]]
 	  = code;
@@ -635,9 +635,9 @@ static int parse_DQT(struct jdec_private *priv, const unsigned char *stream)
      qi = *stream++;
 #if SANITY_CHECK
      if (qi>>4)
-       error("16 bits quantization table is not supported\n");
+       error("16 bits quantization table is not supported");
      if (qi >= COMPONENTS)
-       error("No more than %d quantization tables supported (got %d)\n",
+       error("No more than %d quantization tables supported (got %d)",
 	 COMPONENTS, qi + 1);
 #endif
      table = priv->Q_tables[qi];
@@ -671,9 +671,9 @@ static int parse_DHT(struct jdec_private *priv, const unsigned char *stream)
      }
 #if SANITY_CHECK
      if (count > 1024)
-       error("No more than 1024 bytes is allowed to describe a huffman table\n");
+       error("No more than 1024 bytes is allowed to describe a huffman table");
      if ( (index &0xf) >= HUFFMAN_TABLES)
-       error("No mode than %d Huffman tables is supported\n", HUFFMAN_TABLES);
+       error("No mode than %d Huffman tables is supported", HUFFMAN_TABLES);
      trace("Huffman table %s n%d\n", (index&0xf0)?"AC":"DC", index&0xf);
      trace("Length of the table: %d\n", count);
 #endif
@@ -766,13 +766,13 @@ int tinyjpeg_parse_header(struct jdec_private *priv, const unsigned char *buf, u
 
 #if SANITY_CHECK
   if (priv->width>JPEG_MAX_WIDTH || priv->height>JPEG_MAX_HEIGHT)
-    error("Width and Height (%dx%d) seems suspicious\n",
+    error("Width and Height (%dx%d) seems suspicious",
           priv->width, priv->height);
   if (priv->height%8)
-    error("Height need to be a multiple of 8 (current height is %d)\n",
+    error("Height need to be a multiple of 8 (current height is %d)",
           priv->height);
   if (priv->width%8)
-    error("Width need to be a multiple of 16 (current width is %d)\n",
+    error("Width need to be a multiple of 16 (current width is %d)",
           priv->width);
 #endif
   trace("size: %dx%d\n", priv->width, priv->height);
@@ -787,7 +787,7 @@ int tinyjpeg_parse_header(struct jdec_private *priv, const unsigned char *buf, u
     priv->component_infos[cY].Hfactor = 2;
     break;
   default:
-    error("Unknown subsampling identifier: 0x%02x\n", stream[4]);
+    error("Unknown subsampling identifier: 0x%02x", stream[4]);
   }
   priv->component_infos[cCb].Vfactor = 1;
   priv->component_infos[cCb].Hfactor = 1;
@@ -798,11 +798,11 @@ int tinyjpeg_parse_header(struct jdec_private *priv, const unsigned char *buf, u
      c = &priv->component_infos[i];
 
      if (stream[5 + i] != 0 && stream[5 + i] != 1)
-       error("Invalid quant table nr: %d\n", stream[5 + i]);
+       error("Invalid quant table nr: %d", stream[5 + i]);
      if (stream[8 + i] != 0 && stream[8 + i] != 1)
-       error("Invalid DC huffman table nr: %d\n", stream[8 + i]);
+       error("Invalid DC huffman table nr: %d", stream[8 + i]);
      if (stream[11 + i] != 0 && stream[11 + i] != 1)
-       error("Invalid AC huffman table nr: %d\n", stream[11 + i]);
+       error("Invalid AC huffman table nr: %d", stream[11 + i]);
 
      c->Q_table = priv->Q_tables[stream[5 + i]];
      c->DC_table = &priv->HTDC[stream[8 + i]];
@@ -886,7 +886,7 @@ int tinyjpeg_decode(struct jdec_private *priv)
      ystride_by_mcu = 16;
      trace("Use decode 2x2 sampling\n");
   } else {
-     error("Unknown sub sampling factors: %dx%d\n",
+     error("Unknown sub sampling factors: %dx%d",
            priv->component_infos[cY].Hfactor,
            priv->component_infos[cY].Vfactor);
   }
@@ -920,7 +920,7 @@ int tinyjpeg_decode(struct jdec_private *priv)
 
   /* Additional sanity check */
   if ((priv->stream_end - priv->stream) > 1)
-    error("Data (%d bytes) remaining after decoding\n",
+    error("Data (%d bytes) remaining after decoding",
           (int)(priv->stream_end - priv->stream));
 
   return 0;

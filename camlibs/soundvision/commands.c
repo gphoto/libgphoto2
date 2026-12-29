@@ -132,7 +132,7 @@ retry_reset:
 
 reset_error:
 
-    GP_DEBUG("Error in soundvision_reset\n");
+    GP_DEBUG("Error in soundvision_reset");
     return ret;
 
 }
@@ -179,7 +179,7 @@ int soundvision_get_status(CameraPrivateLibrary *dev, char *status) {
     return GP_OK;
 
 get_status_error:
-    GP_DEBUG("Error getting camera status\n");
+    GP_DEBUG("Error getting camera status");
     return ret;
 
 }
@@ -198,7 +198,7 @@ int soundvision_photos_taken(CameraPrivateLibrary *dev) {
     return le32toh(numpics);
 
 error_photos_taken:
-    GP_DEBUG("Error getting number of photos taken.\n");
+    GP_DEBUG("Error getting number of photos taken.");
     return ret;
 }
 

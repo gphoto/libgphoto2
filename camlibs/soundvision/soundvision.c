@@ -126,7 +126,7 @@ int camera_abilities(CameraAbilitiesList *list) {
 
 static int camera_exit (Camera *camera, GPContext *context) {
 
-    GP_DEBUG("MAKE ME GP_DEBUG Reset: %i  pics: %i  odd_command: %i\n",
+    GP_DEBUG("MAKE ME GP_DEBUG Reset: %i  pics: %i  odd_command: %i",
 	                          camera->pl->reset_times,
 	                          camera->pl->num_pictures,
 	                          camera->pl->odd_command);
@@ -168,7 +168,7 @@ static int file_list_func (CameraFilesystem *fs, const char *folder,
     int i;
     char temp_file[14];
 
-    GP_DEBUG ("camera_file_list %s\n", folder);
+    GP_DEBUG ("camera_file_list %s", folder);
 
     if (soundvision_get_file_list(camera->pl) < 0) {
        GP_DEBUG ("Could not soundvision_file_list!");
@@ -437,7 +437,7 @@ int camera_init(Camera *camera, GPContext *context) {
     camera->functions->about        = camera_about;
     camera->functions->capture      = camera_capture;
 
-    GP_DEBUG ("Initializing the camera\n");
+    GP_DEBUG ("Initializing the camera");
 
     switch (camera->port->type) {
        case GP_PORT_USB:

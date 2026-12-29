@@ -130,16 +130,16 @@ int largan_get_num_pict (Camera * camera)
 
 	ret = largan_send_command (camera, LARGAN_NUM_PICT_CMD, 0, 0);
 	if (ret < 0) {
-		GP_DEBUG ("largan_send_command() failed: %d\n", ret);
+		GP_DEBUG ("largan_send_command() failed: %d", ret);
 		return -1;
 	}
 	ret = largan_recv_reply (camera, &reply, &code, NULL);
 	if (ret < 0) {
-		GP_DEBUG ("largan_recv_reply() failed: %d\n", ret);
+		GP_DEBUG ("largan_recv_reply() failed: %d", ret);
 		return -1;
 	}
 	if (reply != LARGAN_NUM_PICT_CMD) {
-		GP_DEBUG ("Reply incorrect\n");
+		GP_DEBUG ("Reply incorrect");
 		return -1;
 	}
 	return code;
@@ -167,7 +167,7 @@ int largan_get_pict (Camera * camera, largan_pict_type type,
 		param = 0x00;
 		break;
 	default:
-		GP_DEBUG ("largan_get_pict(): wrong picture type requested !\n");
+		GP_DEBUG ("largan_get_pict(): wrong picture type requested !");
 		return GP_ERROR;
 	}
 	ret = largan_send_command (camera, LARGAN_GET_PICT_CMD, param, index);
@@ -186,23 +186,23 @@ int largan_get_pict (Camera * camera, largan_pict_type type,
 		/* clean up and give it a 2nd chance */
 		wakeup_camera (camera);
 		largan_send_command (camera, LARGAN_GET_PICT_CMD, param, index);
-		GP_DEBUG ("largan_get_pict(): command sent 2nd time\n");
+		GP_DEBUG ("largan_get_pict(): command sent 2nd time");
 		ret = largan_recv_reply (camera, &reply, &code, NULL);
 		if (ret < 0) {
 			/* clean up and give it even a 3rd chance */
 			wakeup_camera (camera);
 			sleep (5);
 			largan_send_command (camera, LARGAN_GET_PICT_CMD, param, index);
-			GP_DEBUG ("largan_get_pict(): command sent 3rd time\n");
+			GP_DEBUG ("largan_get_pict(): command sent 3rd time");
 			ret = largan_recv_reply (camera, &reply, &code, NULL);
 			if (ret < 0) {
-				GP_DEBUG ("largan_get_pict(): timeout after command sent 3rd time\n");
+				GP_DEBUG ("largan_get_pict(): timeout after command sent 3rd time");
 				return ret;     /* timeout after 3rd trial */
 			}
 		}
 	}
 	if ((reply != LARGAN_GET_PICT_CMD) || ((code != 0x01) && (code != 0x00))) {
-		GP_DEBUG ("largan_get_pict(): code != 0x01 && 0x00\n");
+		GP_DEBUG ("largan_get_pict(): code != 0x01 && 0x00");
 		return GP_ERROR;
 	}
 
@@ -213,18 +213,18 @@ int largan_get_pict (Camera * camera, largan_pict_type type,
 		return ret;
 	}
 	if (ret < 5) {
-		GP_DEBUG ("largan_get_pict(): unexpected short read\n");
+		GP_DEBUG ("largan_get_pict(): unexpected short read");
 		return GP_ERROR;
 	}
 	if (type == LARGAN_PICT) {
 		if (buf[0] != index) {
-			GP_DEBUG ("largan_get_pict(): picture index inconsistent\n");
+			GP_DEBUG ("largan_get_pict(): picture index inconsistent");
 			return GP_ERROR;
 		}
 	}
 	else {
 		if (buf[0] > 1) {
-			GP_DEBUG ("largan_get_pict(): thumb size inconsistent\n");
+			GP_DEBUG ("largan_get_pict(): thumb size inconsistent");
 			return GP_ERROR;
 		}
 	}
@@ -238,7 +238,7 @@ int largan_get_pict (Camera * camera, largan_pict_type type,
 			return ret;
 		}
 		if ((unsigned int)ret < pict->data_size) {
-			GP_DEBUG ("largan_get_pict(): picture data short read\n");
+			GP_DEBUG ("largan_get_pict(): picture data short read");
 			return GP_ERROR;
 		}
 		pict->quality = 0xff;	/* this is not a thumbnail */
@@ -264,7 +264,7 @@ int largan_get_pict (Camera * camera, largan_pict_type type,
 			break;
 		}
 	default:
-		GP_DEBUG ("largan_get_pict(): type not LARGAN_PICT nor LARGAN_THUMBNAIL\n");
+		GP_DEBUG ("largan_get_pict(): type not LARGAN_PICT nor LARGAN_THUMBNAIL");
 		return GP_ERROR;
 	}
 	return GP_OK;
@@ -287,16 +287,16 @@ int largan_erase (Camera *camera, int pict_num)
 
 	if (pict_num == 0xff) {
 		erase_code = 0x11;
-		GP_DEBUG ("largan_erase() all sheets \n");
+		GP_DEBUG ("largan_erase() all sheets");
 	}
 	else {
 		num_pix = largan_get_num_pict (camera);
 		if (pict_num == num_pix) {
 			erase_code = 0x10;
-			GP_DEBUG ("largan_erase() last sheet \n");
+			GP_DEBUG ("largan_erase() last sheet");
 		}
 		else {
-			GP_DEBUG ("Only the last sheet can be erased!\n");
+			GP_DEBUG ("Only the last sheet can be erased!");
 			return GP_ERROR;
 		}
 	}
@@ -309,7 +309,7 @@ int largan_erase (Camera *camera, int pict_num)
 		return ret;
 	}
 	if ((reply != LARGAN_BAUD_ERASE_CMD) || (code != erase_code)) {
-		GP_DEBUG ("largan_erase() wrong error code\n");
+		GP_DEBUG ("largan_erase() wrong error code");
 		return GP_ERROR;
 	}
 	return GP_OK;
@@ -331,23 +331,23 @@ int largan_capture (Camera *camera)
 	}
 	ret = largan_recv_reply (camera, &reply, &code, &code2);
 	if (ret < 0) {
-		GP_DEBUG ("return ret\n");
+		GP_DEBUG ("return ret");
 		return ret;
 	}
 	if (reply != LARGAN_CAPTURE_CMD) {
-		GP_DEBUG ("largan_capture(): inconsistent reply code\n");
+		GP_DEBUG ("largan_capture(): inconsistent reply code");
 		return GP_ERROR;
 	}
 	if (code != code2) {
-		GP_DEBUG ("code != code2\n");
+		GP_DEBUG ("code != code2");
 		return GP_ERROR;
 	}
 	if (code == 0xee) {
-		GP_DEBUG ("Memory full\n");
+		GP_DEBUG ("Memory full");
 		return GP_ERROR;
 	}
 	if (code != 0xff) {
-		GP_DEBUG ("largan_capture(): inconsistent reply\n");
+		GP_DEBUG ("largan_capture(): inconsistent reply");
 		return GP_ERROR;
 	}
 	return GP_OK;
@@ -366,7 +366,7 @@ static int largan_set_serial_speed (Camera * camera, int speed)
 	uint8_t reply, code;
 
 	if (camera->port->type != GP_PORT_SERIAL) {
-		GP_DEBUG ("largan_set_serial_speed() called on non serial port\n");
+		GP_DEBUG ("largan_set_serial_speed() called on non serial port");
 		return GP_ERROR;
 	}
 	for (i = 0; bauds[i].baud; i++) {
@@ -388,7 +388,7 @@ static int largan_set_serial_speed (Camera * camera, int speed)
 			return set_serial_speed (camera, bauds[i].baud);
 		}
 	}
-	GP_DEBUG ("largan_set_serial_speed(): baud rate not found\n");
+	GP_DEBUG ("largan_set_serial_speed(): baud rate not found");
 	return GP_ERROR;
 }
 #endif
@@ -426,7 +426,7 @@ static int largan_recv_reply (Camera * camera, uint8_t *reply,
 		break;
 	default:
 		packet_size = 0;
-		GP_DEBUG("largan_receive_reply: Unknown reply.\n");
+		GP_DEBUG("largan_receive_reply: Unknown reply.");
 		break;
 	}
 	if (reply) {
@@ -472,7 +472,7 @@ static int largan_send_command (Camera * camera, uint8_t cmd, uint8_t param1,
 		break;
 	case LARGAN_GET_PICT_CMD:
 		if ((param1 != 0) && (param1 != 1)) {
-			GP_DEBUG ("wrong parameter for get picture\n");
+			GP_DEBUG ("wrong parameter for get picture");
 			return GP_ERROR; /* wrong parameter */
 		}
 		packet[1] = param1;
@@ -481,7 +481,7 @@ static int largan_send_command (Camera * camera, uint8_t cmd, uint8_t param1,
 		break;
 	case LARGAN_BAUD_ERASE_CMD:
 		if ((param1 > 0x11) || ((param1 > 0x03) && (param1 < 0x10))) {
-			GP_DEBUG ("wrong parameter for baud/erase\n");
+			GP_DEBUG ("wrong parameter for baud/erase");
 			return GP_ERROR; /* wrong parameter */
 		}
 		packet[1] = param1;
@@ -491,7 +491,7 @@ static int largan_send_command (Camera * camera, uint8_t cmd, uint8_t param1,
 		packet_size = 1;
 		break;
 	default:
-		GP_DEBUG ("unknown command\n");
+		GP_DEBUG ("unknown command");
 		return GP_ERROR; /* unknown command */
 	}
 
@@ -506,10 +506,10 @@ static int set_serial_speed (Camera * camera, int speed)
 {
 	int ret;
 	GPPortSettings settings;
-	GP_DEBUG ("set_serial_speed() called ***************\n");
+	GP_DEBUG ("set_serial_speed() called ***************");
 
 	if (camera->port->type != GP_PORT_SERIAL) {
-		GP_DEBUG ("set_serial_speed() called on non serial port\n");
+		GP_DEBUG ("set_serial_speed() called on non serial port");
 		return GP_ERROR;
 	}
 
@@ -549,12 +549,12 @@ static int purge_camera (Camera * camera)
 			t2 = time(NULL);
 			if ((t2 - t1) > 1)
 			{
-				GP_DEBUG ("Camera purged\n");
+				GP_DEBUG ("Camera purged");
 				return GP_OK;
 			}
 		}
 	}
-	GP_DEBUG ("Could not purge camera\n");
+	GP_DEBUG ("Could not purge camera");
 	return GP_ERROR;
 }
 

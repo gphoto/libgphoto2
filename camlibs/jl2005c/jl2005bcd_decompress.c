@@ -60,7 +60,7 @@ find_eoi (uint8_t *jpeg_data, int jpeg_data_idx, int jpeg_data_size)
 			break;
 
 	if (i >= (jpeg_data_size - 1)) {
-		GP_DEBUG("AAI\n");
+		GP_DEBUG("AAI");
 		return GP_ERROR;
 	}
 
@@ -96,13 +96,13 @@ jl2005bcd_decompress (unsigned char *output, unsigned char *input,
 	JSAMPARRAY samp_image[3];
 
 
-	GP_DEBUG("Running jl2005bcd_decompress() function.\n");
+	GP_DEBUG("Running jl2005bcd_decompress() function.");
 	header = input;
 	q = header[3] & 0x7f;
 	height = header[4] * 8;
 	width = header[5] * 8;
-	GP_DEBUG("quality is %d\n", q);
-	GP_DEBUG("size: %dx%d\n", width, height);
+	GP_DEBUG("quality is %d", q);
+	GP_DEBUG("size: %dx%d", width, height);
 	switch (header[9] & 0xf0) {
 	case 0xf0:
 		thumbnail_width = 128;
@@ -120,14 +120,14 @@ jl2005bcd_decompress (unsigned char *output, unsigned char *input,
 		thumbnail_width = 0;
 	if (get_thumbnail) {
 		if (!thumbnail_width) {
-			GP_DEBUG("No thumbnail is present!\n");
+			GP_DEBUG("No thumbnail is present!");
 			return GP_ERROR_NOT_SUPPORTED;
 		} else {
 			/* thumbnail_width/height come from a device header byte; the
 			 * RGB565 payload that follows the 16-byte header must actually
 			 * be large enough for that many samples. */
 			if (inputsize < 16 + 2 * thumbnail_width * thumbnail_height) {
-				GP_DEBUG("thumbnail larger than input\n");
+				GP_DEBUG("thumbnail larger than input");
 				return GP_ERROR_CORRUPTED_DATA;
 			}
 			out = malloc(thumbnail_width * thumbnail_height * 3);
@@ -244,7 +244,7 @@ jl2005bcd_decompress (unsigned char *output, unsigned char *input,
 		if ((JPEG_HEADER_SIZE + size) > MAXBUFSIZE) {
 			free (jpeg_stripe);
 			free (out);
-			GP_DEBUG("AAAIIIIII\n");
+			GP_DEBUG("AAAIIIIII");
 			return 1;
 		}
 		memcpy (jpeg_stripe + JPEG_HEADER_SIZE,
@@ -286,7 +286,7 @@ jl2005bcd_decompress (unsigned char *output, unsigned char *input,
 
 	ret = gp_ahd_interpolate(out, width, height, BAYER_TILE_BGGR);
 	if (ret < 0) {
-		GP_DEBUG("HEUH?\n");
+		GP_DEBUG("HEUH?");
 		free (out);
 		return ret;
 	}
@@ -298,7 +298,7 @@ jl2005bcd_decompress (unsigned char *output, unsigned char *input,
 				"%d %d\n255\n",
 				width,
 				height);
-	GP_DEBUG("out_headerlen = %d\n", out_headerlen);
+	GP_DEBUG("out_headerlen = %d", out_headerlen);
 	memcpy(output + out_headerlen, out, width * height * 3);
 	outputsize = out_headerlen + width * height * 3;
 	free (out);

@@ -171,7 +171,7 @@ file_list_func(CameraFilesystem *fs, const char *folder, CameraList *list,
 	int n;
 	if(!camera->pl->init_done)
 		digi_init (camera->port, camera->pl);
-	GP_DEBUG ("List files in %s\n", folder);
+	GP_DEBUG ("List files in %s", folder);
 	n = camera->pl->nb_entries;
 	gp_list_populate(list, "pict%03i.ppm", n);
 	return GP_OK;
@@ -231,7 +231,7 @@ get_file_func(CameraFilesystem *fs, const char *folder, const char *filename,
 	lighting = camera->pl->catalog[k*0x10+0x0b];
 	b = digi_get_data_size (camera->pl, k);
 	if (!b) {
-		GP_DEBUG("Photo number %i deleted?\n",k+1);
+		GP_DEBUG("Photo number %i deleted?",k+1);
 		camera->pl->last_fetched_entry = k;
 		return GP_OK;
 	}
@@ -242,7 +242,7 @@ get_file_func(CameraFilesystem *fs, const char *folder, const char *filename,
 	data = malloc (b);
 	if(!data) return GP_ERROR_NO_MEMORY;
 
-	GP_DEBUG("Fetch entry %i\n", k);
+	GP_DEBUG("Fetch entry %i", k);
 	digi_read_picture_data (camera->port, data, b, k);
 	camera->pl->last_fetched_entry = k;
 
@@ -278,7 +278,7 @@ get_file_func(CameraFilesystem *fs, const char *folder, const char *filename,
 	size = strlen ((char *)ppm);
 	ptr = ppm + size;
 	size = size + (w * h * 3);
-	GP_DEBUG ("size = %i\n", size);
+	GP_DEBUG ("size = %i", size);
 	p_data = calloc(w , h);
 	if (!p_data) {
 		status =  GP_ERROR_NO_MEMORY;
@@ -296,7 +296,7 @@ get_file_func(CameraFilesystem *fs, const char *folder, const char *filename,
 	if (lighting < 0x40) {
 	GP_DEBUG(
 		"Low light condition. Using default gamma. \
-						No white balance.\n");
+						No white balance.");
 		gp_gamma_fill_table (gtable, .65);
 		gp_gamma_correct_single(gtable,ptr,w*h);
 	} else
@@ -343,10 +343,10 @@ camera_capture_preview(Camera *camera, CameraFile *file, GPContext *context)
 	digi_reset (camera->port);
 	gp_port_usb_msg_write (camera->port, 0x0c, 0x1440, 0x110f, NULL, 0);
 	gp_port_read(camera->port, (char *)get_size, 0x50);
-	GP_DEBUG("get_size[0x40] = 0x%x\n", get_size[0x40]);
+	GP_DEBUG("get_size[0x40] = 0x%x", get_size[0x40]);
 	lighting = get_size[0x48];
 	b = get_size[0x40] | get_size[0x41] << 8 | get_size[0x42] << 16 | get_size[0x43]<<24;
-	GP_DEBUG("b = 0x%x\n", b);
+	GP_DEBUG("b = 0x%x", b);
 	raw_data = malloc(b);
 
 	if(!raw_data)
@@ -354,7 +354,7 @@ camera_capture_preview(Camera *camera, CameraFile *file, GPContext *context)
 
 	if (!((gp_port_read(camera->port, (char *)raw_data, b)==b))) {
 		free(raw_data);
-		GP_DEBUG("Error in reading data\n");
+		GP_DEBUG("Error in reading data");
 		return GP_ERROR;
 	}
 	frame_data = calloc(w , h);
@@ -377,12 +377,12 @@ camera_capture_preview(Camera *camera, CameraFile *file, GPContext *context)
 		"255\n", w, h);
 	ptr = ppm + strlen ((char*)ppm);
 	size = strlen ((char*)ppm) + (w * h * 3);
-	GP_DEBUG ("size = %i\n", size);
+	GP_DEBUG ("size = %i", size);
 	gp_ahd_decode (frame_data, w , h , ptr, BAYER_TILE_BGGR);
 	free(frame_data);
 	if (lighting < 0x40) {
 		GP_DEBUG(
-		"Low light condition. Default gamma. No white balance.\n");
+		"Low light condition. Default gamma. No white balance.");
 		gp_gamma_fill_table (gtable, .65);
 		gp_gamma_correct_single(gtable,ptr,w*h);
 	} else
@@ -424,7 +424,7 @@ camera_init(Camera *camera, GPContext *context)
 
 	ret = gp_camera_get_abilities(camera,&abilities);
 	if (ret < 0) return ret;
-	GP_DEBUG("product number is 0x%x\n", abilities.usb_product);
+	GP_DEBUG("product number is 0x%x", abilities.usb_product);
 
 	/* Now, set up all the function pointers */
 	camera->functions->summary	= camera_summary;
@@ -434,7 +434,7 @@ camera_init(Camera *camera, GPContext *context)
 					= camera_capture_preview;
 	camera->functions->exit		= camera_exit;
 
-	GP_DEBUG ("Initializing the camera\n");
+	GP_DEBUG ("Initializing the camera");
 
 	ret = gp_port_get_settings(camera->port,&settings);
 	if (ret < 0)

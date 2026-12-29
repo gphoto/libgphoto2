@@ -266,7 +266,7 @@ save_buffer(pslr_handle_t camhandle, int bufno, pslr_buffer_type buftype, uint32
 	uint8_t			buf[65536];
 	uint32_t		current;
 
-	gp_log(GP_LOG_DEBUG, "pentax", "save_buffer: get buffer %d type %d res %d\n", bufno, buftype, jpegres);
+	gp_log(GP_LOG_DEBUG, "pentax", "save_buffer: get buffer %d type %d res %d", bufno, buftype, jpegres);
 	if ( pslr_buffer_open(camhandle, bufno, buftype, jpegres) != PSLR_OK)
 		return GP_ERROR;
 

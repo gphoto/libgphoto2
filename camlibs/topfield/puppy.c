@@ -255,14 +255,14 @@ do_cmd_turbo(Camera *camera, char *state, GPContext *context)
 
 	switch (get_u32(&reply.cmd)) {
 	case SUCCESS:
-		gp_log (GP_LOG_DEBUG, "topfield", "Turbo mode: %s\n", turbo_on ? "ON" : "OFF");
+		gp_log (GP_LOG_DEBUG, "topfield", "Turbo mode: %s", turbo_on ? "ON" : "OFF");
 		return GP_OK;
 		break;
 	case FAIL:
-		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s\n", decode_error(&reply));
+		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s", decode_error(&reply));
 		break;
 	default:
-		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet\n");
+		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet");
 	}
 	return GP_ERROR_IO;
 }
@@ -284,16 +284,16 @@ do_cmd_reset(Camera *camera, GPContext *context)
 
 	switch (get_u32(&reply.cmd)) {
 	case SUCCESS:
-		gp_log (GP_LOG_DEBUG, "topfield", "TF5000PVRt should now reboot\n");
+		gp_log (GP_LOG_DEBUG, "topfield", "TF5000PVRt should now reboot");
 		return GP_OK;
 		break;
 
 	case FAIL:
-		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s\n", decode_error(&reply));
+		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s", decode_error(&reply));
 		break;
 
 	default:
-		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet\n");
+		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet");
 		break;
 	}
 	return GP_ERROR_IO;
@@ -316,15 +316,15 @@ do_cmd_ready(Camera *camera, GPContext *context)
 
 	switch (get_u32(&reply.cmd)) {
 	case SUCCESS:
-		gp_log (GP_LOG_DEBUG, "topfield", "Device reports ready.\n");
+		gp_log (GP_LOG_DEBUG, "topfield", "Device reports ready.");
 		return GP_OK;
 
 	case FAIL:
-		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s\n", decode_error(&reply));
+		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s", decode_error(&reply));
 		break;
 
 	default:
-		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet\n");
+		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet");
 		return GP_ERROR_IO;
 	}
 	return GP_OK;
@@ -347,16 +347,16 @@ do_cancel(Camera *camera, GPContext *context)
 
 	switch (get_u32(&reply.cmd)) {
 	case SUCCESS:
-		gp_log (GP_LOG_DEBUG, "topfield", "In progress operation cancelled\n");
+		gp_log (GP_LOG_DEBUG, "topfield", "In progress operation cancelled");
 		return GP_OK;
 		break;
 
 	case FAIL:
-		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s\n", decode_error(&reply));
+		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s", decode_error(&reply));
 		break;
 
 	default:
-		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet\n");
+		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet");
 		break;
 	}
 	return GP_ERROR_IO;
@@ -470,11 +470,11 @@ do_hdd_rename(Camera *camera, char *srcPath, char *dstPath, GPContext *context)
 		break;
 
 	case FAIL:
-		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s\n", decode_error(&reply));
+		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s", decode_error(&reply));
 		break;
 
 	default:
-		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet\n");
+		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet");
 		break;
 	}
 	return GP_ERROR_IO;
@@ -559,7 +559,7 @@ camera_config_set (Camera *camera, CameraWidget *window, GPContext *context)
 
 	ret = gp_widget_get_child_by_name (window, "turbo", &turbo);
 	if (ret != GP_OK) {
-		gp_log (GP_LOG_ERROR, "camera_config_set", "did not find turbo menu entry?\n");
+		gp_log (GP_LOG_ERROR, "camera_config_set", "did not find turbo menu entry?");
 		return GP_OK;
 	}
 	if (gp_widget_changed (turbo)) {
@@ -570,7 +570,7 @@ camera_config_set (Camera *camera, CameraWidget *window, GPContext *context)
 		ret = gp_widget_get_value (turbo, &val);
 		if (ret == GP_OK) {
 			ival = !strcmp (val, _("On"));
-			gp_log (GP_LOG_DEBUG, "camera_config_set", "val %s, ival %d\n", val, ival);
+			gp_log (GP_LOG_DEBUG, "camera_config_set", "val %s, ival %d", val, ival);
 			gp_setting_set ("topfield", "turbo", ival?"yes":"no");
 		}
 	}
@@ -642,7 +642,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 				send_success(camera,context);
 				state = DATA;
 			} else {
-				gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unexpected DATA_HDD_FILE_START packet in state %d\n", state);
+				gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unexpected DATA_HDD_FILE_START packet in state %d", state);
 				send_cancel(camera,context);
 				state = ABORT;
 			}
@@ -663,7 +663,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 				}
 
 				if(r < get_u16(&reply.length)) {
-					gp_log (GP_LOG_ERROR, "topfield", "ERROR: Short packet %d instead of %d\n", r, get_u16(&reply.length));
+					gp_log (GP_LOG_ERROR, "topfield", "ERROR: Short packet %d instead of %d", r, get_u16(&reply.length));
 					/* TODO: Fetch the rest of the packet */
 				}
 
@@ -671,12 +671,12 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 
 				if(w < GP_OK) {
 					/* Can't write data - abort transfer */
-					gp_log (GP_LOG_ERROR, "topfield", "ERROR: Can not write data: %d\n", w);
+					gp_log (GP_LOG_ERROR, "topfield", "ERROR: Can not write data: %d", w);
 					send_cancel(camera,context);
 					state = ABORT;
 				}
 			} else {
-				gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unexpected DATA_HDD_FILE_DATA packet in state %d\n", state);
+				gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unexpected DATA_HDD_FILE_DATA packet in state %d", state);
 				send_cancel(camera,context);
 				state = ABORT;
 			}
@@ -689,7 +689,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 			break;
 
 		case FAIL:
-			gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s\n", decode_error(&reply));
+			gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s", decode_error(&reply));
 			send_cancel(camera,context);
 			state = ABORT;
 			break;
@@ -699,7 +699,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 			break;
 
 		default:
-			gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet (cmd 0x%x)\n", get_u32(&reply.cmd));
+			gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet (cmd 0x%x)", get_u32(&reply.cmd));
 			break;
 		}
 	}
@@ -739,7 +739,7 @@ put_file_func (CameraFilesystem *fs, const char *folder, const char *filename, C
 
 	if(0 != fstat(src, &srcStat))
 	{
-		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Can not examine source file: %s\n",
+		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Can not examine source file: %s",
 			strerror(errno));
 		result = errno;
 		goto out;
@@ -748,7 +748,7 @@ put_file_func (CameraFilesystem *fs, const char *folder, const char *filename, C
 	fileSize = srcStat.st_size;
 	if(fileSize == 0)
 	{
-		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Source file is empty - not transferring.\n");
+		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Source file is empty - not transferring.");
 		result = -ENODATA;
 		goto out;
 	}
@@ -777,11 +777,11 @@ put_file_func (CameraFilesystem *fs, const char *folder, const char *filename, C
 				tf->name[94] = '\0';
 				tf->unused = 0;
 				tf->attrib = 0;
-				gp_log (GP_LOG_DEBUG, "topfield", "%s: DATA_HDD_FILE_START\n", __func__);
+				gp_log (GP_LOG_DEBUG, "topfield", "%s: DATA_HDD_FILE_START", __func__);
 				r = send_tf_packet(camera, &packet, context);
 				if(r < 0)
 				{
-					gp_log (GP_LOG_ERROR, "topfield", "ERROR: Incomplete send.\n");
+					gp_log (GP_LOG_ERROR, "topfield", "ERROR: Incomplete send.");
 					goto out;
 				}
 				state = DATA;
@@ -811,10 +811,10 @@ put_file_func (CameraFilesystem *fs, const char *folder, const char *filename, C
 				}
 
 				if(w > 0) {
-					gp_log (GP_LOG_DEBUG, "topfield", "%s: DATA_HDD_FILE_DATA\n", __func__);
+					gp_log (GP_LOG_DEBUG, "topfield", "%s: DATA_HDD_FILE_DATA", __func__);
 					r = send_tf_packet(camera, &packet, context);
 					if(r < w) {
-						gp_log (GP_LOG_ERROR, "topfield", "ERROR: Incomplete send.\n");
+						gp_log (GP_LOG_ERROR, "topfield", "ERROR: Incomplete send.");
 						goto out;
 					}
 				}
@@ -829,10 +829,10 @@ put_file_func (CameraFilesystem *fs, const char *folder, const char *filename, C
 				/* Send end */
 				put_u16(&packet.length, PACKET_HEAD_SIZE);
 				put_u32(&packet.cmd, DATA_HDD_FILE_END);
-				gp_log (GP_LOG_DEBUG, "topfield", "%s: DATA_HDD_FILE_END\n", __func__);
+				gp_log (GP_LOG_DEBUG, "topfield", "%s: DATA_HDD_FILE_END", __func__);
 				r = send_tf_packet(camera, &packet, context);
 				if(r < 0) {
-					gp_log (GP_LOG_ERROR, "topfield", "ERROR: Incomplete send.\n");
+					gp_log (GP_LOG_ERROR, "topfield", "ERROR: Incomplete send.");
 					goto out;
 				}
 				state = FINISHED;
@@ -846,12 +846,12 @@ put_file_func (CameraFilesystem *fs, const char *folder, const char *filename, C
 			break;
 
 		case FAIL:
-			gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s\n", decode_error(&reply));
+			gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s", decode_error(&reply));
 			goto out;
 			break;
 
 		default:
-			gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet (%d)\n", get_u32(&reply.cmd));
+			gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet (%d)", get_u32(&reply.cmd));
 			break;
 		}
 	}
@@ -886,10 +886,10 @@ delete_file_func (CameraFilesystem *fs, const char *folder,
 		break;
 
 	case FAIL:
-		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s\n", decode_error(&reply));
+		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s", decode_error(&reply));
 		break;
 	default:
-		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet\n");
+		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet");
 		break;
 	}
 	return GP_ERROR_IO;
@@ -939,12 +939,12 @@ get_info_func (CameraFilesystem *fs, const char *folder, const char *filename,
 			return GP_OK;
 			break;
 		case FAIL:
-			gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s\n",
+			gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s",
 				decode_error(&reply));
 			return GP_ERROR_IO;
 			break;
 		default:
-			gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet\n");
+			gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet");
 			return GP_ERROR_IO;
 		}
 	}
@@ -990,12 +990,12 @@ folder_list_func (CameraFilesystem *fs, const char *folder, CameraList *list,
 			return GP_OK;
 			break;
 		case FAIL:
-			gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s\n",
+			gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s",
 				decode_error(&reply));
 			return GP_ERROR_IO;
 			break;
 		default:
-			gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet\n");
+			gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet");
 			return GP_ERROR_IO;
 		}
 	}
@@ -1028,12 +1028,12 @@ file_list_func (CameraFilesystem *fs, const char *folder, CameraList *list,
 			return GP_OK;
 			break;
 		case FAIL:
-			gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s\n",
+			gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s",
 				decode_error(&reply));
 			return GP_ERROR_IO;
 			break;
 		default:
-			gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet\n");
+			gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet");
 			return GP_ERROR_IO;
 		}
 	}
@@ -1087,11 +1087,11 @@ storage_info_func (CameraFilesystem *fs,
 	}
 
 	case FAIL:
-		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s\n", decode_error(&reply));
+		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s", decode_error(&reply));
 		break;
 
 	default:
-		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet\n");
+		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet");
 		break;
 	}
 	return GP_ERROR_IO;
@@ -1120,12 +1120,12 @@ make_dir_func (CameraFilesystem *fs, const char *folder, const char *foldername,
 		break;
 
 	case FAIL:
-		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s\n",
+		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Device reports %s",
 			decode_error(&reply));
 		break;
 
 	default:
-		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet\n");
+		gp_log (GP_LOG_ERROR, "topfield", "ERROR: Unhandled packet");
 	}
 	return GP_ERROR_IO;
 }

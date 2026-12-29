@@ -134,7 +134,7 @@ file_list_func (CameraFilesystem *fs, const char *folder, CameraList *list,
 	Camera *camera = data;
 	int i;
 	unsigned char buf[1024];
-	GP_DEBUG ("List files in %s\n", folder);
+	GP_DEBUG ("List files in %s", folder);
 
 	gp_list_reset (list);
 	for (i = 0; i < camera->pl->nb_entries; i++) {
@@ -183,7 +183,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	if (entry < GP_OK)
 		return GP_ERROR_FILE_NOT_FOUND;
 
-	GP_DEBUG ("Download file %s, entry = %d\n",
+	GP_DEBUG ("Download file %s, entry = %d",
 			filename, entry);
 
 	if (entry >= camera->pl->nb_entries)
@@ -209,7 +209,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	 * 0x100 bytes as junk and just ditch it.
 	 */
 
-	GP_DEBUG ("data offset at %d, picture at %d\n", camera->pl->data_offset, start);
+	GP_DEBUG ("data offset at %d, picture at %d", camera->pl->data_offset, start);
 
 	/* Rewind if we're past the requested picture */
 	if (camera->pl->data_offset > start) {
@@ -261,7 +261,7 @@ get_file_func (CameraFilesystem *fs, const char *folder, const char *filename,
 	hdrsize = strlen((char *)buf);
 
 	ppmsize = (hdrsize + w*h*3) * nb_frames;
-	GP_DEBUG ("ppmsize = %i\n", ppmsize);
+	GP_DEBUG ("ppmsize = %i", ppmsize);
 
 	ptr = ppm = malloc(ppmsize);
 
@@ -325,7 +325,7 @@ camera_init(Camera *camera, GPContext *context)
 	camera->functions->about   = camera_about;
 	camera->functions->exit    = camera_exit;
 
-	GP_DEBUG ("Initializing the camera\n");
+	GP_DEBUG ("Initializing the camera");
 
 	ret = gp_port_get_settings(camera->port,&settings);
 	if (ret < 0) return ret;

@@ -123,7 +123,7 @@ typedef struct {
 #define GP_MODULE "kodak-dc210"
 
 #ifdef DEBUG
-#define DC210_DEBUG(msg, params...) fprintf(stderr, msg, ##params)
+#define DC210_DEBUG(msg, params...) fprintf(stderr, msg "\n", ##params)
 #else
 #define DC210_DEBUG GP_DEBUG
 #endif

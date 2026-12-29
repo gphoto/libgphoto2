@@ -632,7 +632,7 @@ msgstr ""
 
 #: camlibs/canon/library.c:1371 camlibs/canon/library.c:1486
 msgid ""
-"Could not upload, no free folder name available!\n"
+"Could not upload, no free folder name available! "
 "999CANON folder name exists and has an AUT_9999.JPG picture in it."
 msgstr ""
 
@@ -1916,11 +1916,11 @@ msgstr ""
 
 #: camlibs/gsmart300/library.c:194 camlibs/spca50x/library.c:561
 #, c-format
-msgid "Unsupported port type: %d. This driver only works with USB cameras.\n"
+msgid "Unsupported port type: %d. This driver only works with USB cameras."
 msgstr ""
 
 #: camlibs/gsmart300/library.c:211 camlibs/spca50x/library.c:618
-msgid "Could not reset camera.\n"
+msgid "Could not reset camera."
 msgstr ""
 
 #: camlibs/gsmart300/library.c:317 camlibs/spca50x/library.c:499

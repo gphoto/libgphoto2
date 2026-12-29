@@ -55,7 +55,7 @@ jl2005c_init (Camera *camera, GPPort *port, CameraPrivateLibrary *priv)
 restart:
 	alloc_table_size = 0;
 	memset(info, 0, sizeof(info));
-	GP_DEBUG("Running jl2005c_init\n");
+	GP_DEBUG("Running jl2005c_init");
 	if (priv->init_done) {
 		gp_port_close(port);
 		usleep (100000);
@@ -77,14 +77,14 @@ restart:
 	gp_port_write (port,"\x95\x63" , 2);
 	jl2005c_read_data (port, &response, 1);
 	model_string += (response & 0xff) << 24;
-	GP_DEBUG("Model string is %08x\n", model_string);
+	GP_DEBUG("Model string is %08x", model_string);
 	gp_port_write (port, "\x95\x64", 2);
 	jl2005c_read_data (port, &response, 1);
 	gp_port_write (port, "\x95\x65", 2);
 	jl2005c_read_data (port, &response, 1);
 	/* Number of pix returned here, but not reliably reported */
 	priv->nb_entries = response & 0xff;
-	GP_DEBUG("%d frames in the camera (unreliable!)\n", priv->nb_entries);
+	GP_DEBUG("%d frames in the camera (unreliable!)", priv->nb_entries);
 	gp_port_write (port, "\x95\x66", 2);
 	jl2005c_read_data (port, &response, 1);
 	gp_port_write (port, "\x95\x67", 2);
@@ -104,12 +104,12 @@ restart:
 	jl2005c_read_data (port, &response, 1);
 	priv->data_to_read += (response&0xff);
 	priv->total_data_in_camera = priv->data_to_read;
-	GP_DEBUG ("blocks_to_read = 0x%lx = %lu\n", priv->data_to_read,
+	GP_DEBUG ("blocks_to_read = 0x%lx = %lu", priv->data_to_read,
 							priv->data_to_read);
 	gp_port_write (port, "\x95\x6e", 2);
 	jl2005c_read_data (port, &response, 1);
 	alloc_table_size = (response & 0xff) * 0x200;
-	GP_DEBUG("alloc_table_size = 0x%02x * 0x200 = 0x%x\n",
+	GP_DEBUG("alloc_table_size = 0x%02x * 0x200 = 0x%x",
 				response & 0xff, (response & 0xff) * 0x200);
 	gp_port_write (port, "\x95\x6f", 2);
 	jl2005c_read_data (port, &response, 1);
@@ -121,11 +121,11 @@ restart:
 	/* Read the first block of the allocation table. */
 	jl2005c_read_data (port, (char *)info, 0x200);
 	if (strncmp(camera_id, (char*)info, 6)) {
-		GP_DEBUG("Error downloading alloc table\n");
-		GP_DEBUG("Init attempted %d times\n", attempts + 1);
+		GP_DEBUG("Error downloading alloc table");
+		GP_DEBUG("Init attempted %d times", attempts + 1);
 		attempts++;
 		if (attempts == 3) {
-			GP_DEBUG("Third try. Giving up\n");
+			GP_DEBUG("Third try. Giving up");
 			gp_port_write(port, "\x07\x00", 2);
 			return GP_ERROR;
 		}
@@ -136,7 +136,7 @@ restart:
 	 * of the allocation table.
 	 */
 	priv->nb_entries = (info[12] & 0xff) * 0x100 | (info[13] & 0xff);
-	GP_DEBUG("Number of entries is recalculated as %d\n",
+	GP_DEBUG("Number of entries is recalculated as %d",
 						priv->nb_entries);
 
 	/* Just in case there was a problem, we now recalculate the total
@@ -148,7 +148,7 @@ restart:
 	 * local info buffer as well as into priv->table. */
 	if ((size_t)alloc_table_size > sizeof(info) ||
 	    (size_t)alloc_table_size - 0x30 > sizeof(priv->table)) {
-		GP_DEBUG("alloc_table_size 0x%x is too large for %d entries\n",
+		GP_DEBUG("alloc_table_size 0x%x is too large for %d entries",
 			 alloc_table_size, priv->nb_entries);
 		return GP_ERROR_CORRUPTED_DATA;
 	}
@@ -161,7 +161,7 @@ restart:
 						alloc_table_size - 0x200);
 	memmove(priv->table, info + 0x30, alloc_table_size - 0x30);
 	priv->model = info[6];
-	GP_DEBUG("Model is %c\n", priv->model);
+	GP_DEBUG("Model is %c", priv->model);
 	switch (priv->model) {
 	case 0x43:
 	case 0x44:
@@ -171,10 +171,10 @@ restart:
 		priv->blocksize = 0x80;
 		break;
 	default:
-		GP_DEBUG("Unknown model, unknown blocksize\n");
+		GP_DEBUG("Unknown model, unknown blocksize");
 		return GP_ERROR_NOT_SUPPORTED;
 	}
-	GP_DEBUG("camera's blocksize = 0x%x = %d\n", priv->blocksize,
+	GP_DEBUG("camera's blocksize = 0x%x = %d", priv->blocksize,
 						     priv->blocksize);
 	/* Now a more responsible calculation of the amount of data in the
 	 * camera, based upon the allocation table. */
@@ -182,9 +182,9 @@ restart:
 	priv->data_to_read -= info[8] * 0x100 | info[9];
 	priv->data_to_read *= priv->blocksize;
 	priv->total_data_in_camera = priv->data_to_read;
-	GP_DEBUG ("data_to_read = 0x%lx = %lu\n", priv->data_to_read,
+	GP_DEBUG ("data_to_read = 0x%lx = %lu", priv->data_to_read,
 							priv->data_to_read);
-	GP_DEBUG ("total_data_in_camera = 0x%lx = %lu\n", priv->data_to_read,
+	GP_DEBUG ("total_data_in_camera = 0x%lx = %lu", priv->data_to_read,
 							  priv->data_to_read);
 	priv->can_do_capture = 0;
 	if (info[7] & 0x04)
@@ -192,7 +192,7 @@ restart:
 	priv->bytes_read_from_camera = 0;
 	priv->bytes_put_away = 0;
 	priv->init_done = 1;
-	GP_DEBUG("Leaving jl2005c_init\n");
+	GP_DEBUG("Leaving jl2005c_init");
 	return GP_OK;
 }
 
@@ -200,7 +200,7 @@ int jl2005c_open_data_reg (Camera *camera, GPPort *port)
 {
 	gp_port_write (port, "\x0b\x00",2);
 	usleep (10000);
-	GP_DEBUG("Opening data register.\n");
+	GP_DEBUG("Opening data register.");
 	camera->pl->data_reg_opened = 1;
 	return GP_OK;
 }
@@ -209,10 +209,10 @@ int
 jl2005c_get_pic_data_size (CameraPrivateLibrary *priv, Info *table, int n)
 {
 	int size;
-	GP_DEBUG("table[16 * n + 7] = %02X\n", table[16 * n + 7]);
+	GP_DEBUG("table[16 * n + 7] = %02X", table[16 * n + 7]);
 	size = table[0x10 * n + 6] * 0x100 | table[0x10 * n + 7];
 	size *= priv->blocksize;
-	GP_DEBUG("size = 0x%x = %d\n", size, size);
+	GP_DEBUG("size = 0x%x = %d", size, size);
 	return (size);
 }
 
@@ -235,7 +235,7 @@ set_usb_in_endpoint	(Camera *camera, int inep)
 	gp_port_get_settings ( camera ->port, &settings);
 	if(settings.usb.inep != inep)
 		settings.usb.inep = inep;
-	GP_DEBUG("inep reset to %02X\n", inep);
+	GP_DEBUG("inep reset to %02X", inep);
 	return gp_port_set_settings ( camera->port, settings);
 }
 

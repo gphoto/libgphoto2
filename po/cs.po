@@ -677,10 +677,10 @@ msgstr "Není možné získat označení datového úložiště."
 
 #: camlibs/canon/library.c:1396 camlibs/canon/library.c:1511
 msgid ""
-"Could not upload, no free folder name available!\n"
+"Could not upload, no free folder name available! "
 "999CANON folder name exists and has an AUT_9999.JPG picture in it."
 msgstr ""
-"Nelze nahrávat, protože jsou vyčerpána dostupná jména složek!\n"
+"Nelze nahrávat, protože jsou vyčerpána dostupná jména složek! "
 "Existuje již i složka 999CANON a v ní soubor AUT_9999.JPG."
 
 #: camlibs/canon/library.c:1418 camlibs/canon/library.c:1531
@@ -1891,12 +1891,12 @@ msgstr ""
 
 #: camlibs/gsmart300/library.c:207 camlibs/spca50x/library.c:564
 #, c-format
-msgid "Unsupported port type: %d. This driver only works with USB cameras.\n"
-msgstr "Nepodporovaný typ portu: %d. Tento ovladač podporuje pouze USB zařízení.\n"
+msgid "Unsupported port type: %d. This driver only works with USB cameras."
+msgstr "Nepodporovaný typ portu: %d. Tento ovladač podporuje pouze USB zařízení."
 
 #: camlibs/gsmart300/library.c:224 camlibs/spca50x/library.c:622
-msgid "Could not reset camera.\n"
-msgstr "Přístroj nebylo možné restartovat.\n"
+msgid "Could not reset camera."
+msgstr "Přístroj nebylo možné restartovat."
 
 #: camlibs/gsmart300/library.c:332 camlibs/spca50x/library.c:502
 #, c-format

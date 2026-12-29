@@ -47,12 +47,12 @@ g3_channel_read(GPPort *port, int *channel, char **buffer, unsigned int *len)
 
 	ret = gp_port_read(port, (char *)xbuf, 0x800);
 	if (ret < GP_OK) {
-		gp_log(GP_LOG_ERROR, "g3", "read error in g3_channel_read\n");
+		gp_log(GP_LOG_ERROR, "g3", "read error in g3_channel_read");
 		return ret;
 	}
 
 	if ((xbuf[2] != 0xff) && (xbuf[3] != 0xff)) {
-		gp_log(GP_LOG_ERROR, "g3" ,"first bytes do not match.\n");
+		gp_log(GP_LOG_ERROR, "g3" ,"first bytes do not match.");
 		return GP_ERROR_IO;
 	}
 
@@ -63,13 +63,13 @@ g3_channel_read(GPPort *port, int *channel, char **buffer, unsigned int *len)
 	 * otherwise the communication gets hickups. However *len might be
 	 * less.
 	 */
-	gp_log(GP_LOG_DEBUG, "g3" ,"length %u\n", *len);
+	gp_log(GP_LOG_DEBUG, "g3" ,"length %u", *len);
 	if (!*buffer)
 		*buffer = malloc(*len + 1 + 0x800);
 	else
 		*buffer = realloc(*buffer, *len + 1 + 0x800);
 	if (!*buffer) {
-		gp_log(GP_LOG_ERROR, "g3" ,"malloc failed, size %d too large?\n", *len+1+0x800);
+		gp_log(GP_LOG_ERROR, "g3" ,"malloc failed, size %d too large?", *len+1+0x800);
 		return GP_ERROR_NO_MEMORY;
 	}
 	tocopy = *len;
@@ -85,7 +85,7 @@ g3_channel_read(GPPort *port, int *channel, char **buffer, unsigned int *len)
 
 		ret = gp_port_read(port, *buffer + curlen, toread);
 		if (ret < GP_OK) {
-			gp_log(GP_LOG_ERROR, "g3", "read error in g3_channel_read\n");
+			gp_log(GP_LOG_ERROR, "g3", "read error in g3_channel_read");
 			return ret;
 		}
 		curlen += ret;
@@ -120,20 +120,20 @@ g3_channel_read_bytes(
 
 		ret = gp_port_read(port, (char *)xbuf, rest);
 		if (ret < GP_OK) {
-			gp_log(GP_LOG_ERROR, "g3", "read error in g3_channel_read\n");
+			gp_log(GP_LOG_ERROR, "g3", "read error in g3_channel_read");
 			gp_context_progress_stop (context, id);
 			free(xbuf);
 			return ret;
 		}
 		if (ret != rest) {
-			gp_log(GP_LOG_ERROR, "g3", "read error in g3_channel_read\n");
+			gp_log(GP_LOG_ERROR, "g3", "read error in g3_channel_read");
 			gp_context_progress_stop (context, id);
 			free(xbuf);
 			return ret;
 		}
 
 		if ((xbuf[2] != 0xff) || (xbuf[3] != 0xff)) {
-			gp_log(GP_LOG_ERROR, "g3", "first bytes do not match.\n");
+			gp_log(GP_LOG_ERROR, "g3", "first bytes do not match.");
 			gp_context_progress_stop (context, id);
 			free(xbuf);
 			return GP_ERROR_IO;
@@ -141,7 +141,7 @@ g3_channel_read_bytes(
 		len = xbuf[4] + (xbuf[5]<<8) + (xbuf[6]<<16) + (xbuf[7]<<24);
 		*channel = xbuf[1];
 		if (len > expected)
-			gp_log(GP_LOG_ERROR,"g3","len %d is > rest expected %d\n", len, expected);
+			gp_log(GP_LOG_ERROR,"g3","len %d is > rest expected %d", len, expected);
 		memcpy(*buffer+xlen, xbuf+8, len);
 		expected	-= len;
 		xlen		+= len;
@@ -196,12 +196,12 @@ g3_ftp_command_and_reply(GPPort *port, char *cmd, char **reply) {
 	ret = g3_channel_write(port, 1, realcmd, strlen(realcmd));
 	free(realcmd);
 	if (ret < GP_OK) {
-		gp_log (GP_LOG_ERROR, "g3", "ftp command write failed? %d\n", ret);
+		gp_log (GP_LOG_ERROR, "g3", "ftp command write failed? %d", ret);
 		return ret;
 	}
 	ret = g3_channel_read(port, &channel, reply, &len);
 	if (ret < GP_OK) {
-		gp_log (GP_LOG_ERROR, "g3", "ftp reply read failed? %d\n", ret);
+		gp_log (GP_LOG_ERROR, "g3", "ftp reply read failed? %d", ret);
 		return ret;
 	}
 	s = strchr(*reply, '\r');
@@ -680,7 +680,7 @@ get_info_func (CameraFilesystem *fs, const char *folder, const char *filename,
 			info->file.fields |= GP_FILE_INFO_SIZE;
 			info->file.size = bytes;
 			if (k != 0)
-				gp_log(GP_LOG_ERROR, "g3", "k is %d for %s/%s\n", k, folder,filename);
+				gp_log(GP_LOG_ERROR, "g3", "k is %d for %s/%s", k, folder,filename);
 		}
 	}
 out:

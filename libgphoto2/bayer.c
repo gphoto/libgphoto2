@@ -79,7 +79,7 @@ gp_bayer_expand (unsigned char *input, int w, int h, unsigned char *output,
 	int colour, bayer;
 	unsigned char *ptr = input;
 
-	gp_log (GP_LOG_DEBUG, "bayer", "w=%d, h=%d\n", w, h);
+	gp_log (GP_LOG_DEBUG, "bayer", "w=%d, h=%d", w, h);
 	switch (tile) {
 
 		case BAYER_TILE_RGGB:

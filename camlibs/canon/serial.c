@@ -1287,10 +1287,10 @@ canon_serial_ready (Camera *camera, GPContext *context)
 			return 1;
 		}
 		if (good_ack == -1) {
-			GP_DEBUG ("Received a NACK !\n");
+			GP_DEBUG ("Received a NACK !");
 			return GP_ERROR;
 		}
-		GP_DEBUG ("Camera replied to ping, proceed.\n");
+		GP_DEBUG ("Camera replied to ping, proceed.");
 		return GP_OK;
 	}
 

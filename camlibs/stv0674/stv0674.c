@@ -90,15 +90,15 @@ static int file_list_func (CameraFilesystem *fs, const char *folder,
 	result = stv0674_file_count(camera->port, &count);
 	if (result < GP_OK)
 	{
-		GP_DEBUG("file count returned %d\n", result);
+		GP_DEBUG("file count returned %d", result);
 		return result;
 	}
 	if (count > 10000) { /* arbitrary limit to avoid resource exhaustion by malicious USB */
-		GP_DEBUG("count %d is over 10000 arbitrary limit. Increase if needed.\n", count);
+		GP_DEBUG("count %d is over 10000 arbitrary limit. Increase if needed.", count);
 		return GP_ERROR_CORRUPTED_DATA;
 	}
 
-	GP_DEBUG("count is %x\n", count);
+	GP_DEBUG("count is %x", count);
 
 	gp_list_populate(list, "image%03i.jpg", count);
 
