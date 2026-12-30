@@ -199,6 +199,9 @@ int sonix_init (GPPort *port, CameraPrivateLibrary *priv)
 	if (!(reading[3])) priv->full = 0;
 	SONIX_READ(port, &status);
 	priv->num_pics = 	(reading[1] + 256*reading[2]);
+	/* one size code per picture is kept in priv->size_code */
+	if (priv->num_pics > (int)sizeof(priv->size_code))
+		return GP_ERROR_CORRUPTED_DATA;
 	memset(c,0,sizeof(c));
 	for (i = 0; i < priv->num_pics; i++) {
 		GP_DEBUG("getting size_code for picture %i", i+1);
