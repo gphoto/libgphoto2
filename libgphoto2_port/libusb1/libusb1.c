@@ -143,8 +143,16 @@ static int has_external_fd()
 #ifdef HAVE_LIBUSB_OPTION_NO_DEVICE_DISCOVERY
 	libusb_set_option(NULL, LIBUSB_OPTION_NO_DEVICE_DISCOVERY, NULL);
 #endif
-	C_LIBUSB (libusb_init (&external_sys_device.ctx), GP_ERROR_IO);
-	LOG_ON_LIBUSB_E(libusb_wrap_sys_device(external_sys_device.ctx, gp_port_usb_get_sys_device(), &external_sys_device.h));
+	if (LOG_ON_LIBUSB_E (libusb_init (&external_sys_device.ctx))) {
+		external_sys_device.ctx = NULL;
+		return 0;
+	}
+	if (LOG_ON_LIBUSB_E (libusb_wrap_sys_device(external_sys_device.ctx, gp_port_usb_get_sys_device(), &external_sys_device.h))) {
+		libusb_exit (external_sys_device.ctx);
+		external_sys_device.ctx = NULL;
+		external_sys_device.h = NULL;
+		return 0;
+	}
 	external_sys_device.d = libusb_get_device(external_sys_device.h);
 	external_sys_device.dl[0] = external_sys_device.d;
 	return 1;
@@ -152,6 +160,32 @@ static int has_external_fd()
 
 
 #endif
+
+/*
+ * Whether we got the device list or context from libusb ourselves, rather than
+ * using the ones of the external device, which must not be freed. Tell it
+ * by the pointers, as has_external_fd() may answer differently by the time
+ * they are freed (e.g. when the external device is set or opened meanwhile).
+ */
+static int
+own_device_list (libusb_device **devs)
+{
+#ifdef HAVE_LIBUSB_WRAP_SYS_DEVICE
+	return devs != external_sys_device.dl;
+#else
+	return 1;
+#endif
+}
+
+static int
+own_context (libusb_context *ctx)
+{
+#ifdef HAVE_LIBUSB_WRAP_SYS_DEVICE
+	return ctx != external_sys_device.ctx;
+#else
+	return 1;
+#endif
+}
 
 
 struct _GPPortPrivateLibrary {
@@ -191,26 +225,27 @@ gp_port_library_type (void)
 static ssize_t
 load_devicelist (GPPortPrivateLibrary *pl) {
 	time_t	xtime;
+	int	external = 0;
 
-	time(&xtime);
-#if HAVE_LIBUSB_WRAP_SYS_DEVICE
-	if (!has_external_fd()) /* when external device present no need to research for Android */
+#ifdef HAVE_LIBUSB_WRAP_SYS_DEVICE
+	external = has_external_fd();
 #endif
-	{
-		if (xtime != pl->devslastchecked) {
-			if (pl->devs)
-				libusb_free_device_list (pl->devs, 1);
-			free (pl->descs);
-			pl->nrofdevs = 0;
-			pl->devs = NULL;
-			pl->descs = NULL;
-		}
+	time(&xtime);
+	/* when external device present no need to research for Android */
+	if (!external && (xtime != pl->devslastchecked)) {
+		if (pl->devs && own_device_list (pl->devs))
+			libusb_free_device_list (pl->devs, 1);
+		free (pl->descs);
+		pl->nrofdevs = 0;
+		pl->devs = NULL;
+		pl->descs = NULL;
 	}
 
 #ifdef HAVE_LIBUSB_WRAP_SYS_DEVICE
-	if (has_external_fd()) {
+	if (external) {
 		pl->nrofdevs = 1;
 		pl->devs = external_sys_device.dl;
+		free (pl->descs);
 		C_MEM (pl->descs = calloc (1, sizeof(pl->descs[0])));
 		LOG_ON_LIBUSB_E (libusb_get_device_descriptor(pl->devs[0], &pl->descs[0]));
 	}
@@ -219,7 +254,7 @@ load_devicelist (GPPortPrivateLibrary *pl) {
 		int 	i;
 
 		/* an empty list from the previous scan is still allocated */
-		if (pl->devs)
+		if (pl->devs && own_device_list (pl->devs))
 			libusb_free_device_list (pl->devs, 1);
 		pl->devs = NULL;	/* libusb leaves it untouched on error */
 		free (pl->descs);
@@ -237,14 +272,15 @@ gp_port_library_list (GPPortInfoList *list)
 {
 	GPPortInfo	info;
 	int		nrofdevices = 0;
-	int		d, i, i1, i2, unknownint;
+	int		d, i, i1, i2, unknownint, ret = GP_OK;
 	libusb_context	*ctx;
 	libusb_device	**devs = NULL;
 	int		nrofdevs = 0;
-	struct libusb_device_descriptor	*descs;
-
+	struct libusb_device_descriptor	*descs = NULL;
 #ifdef  HAVE_LIBUSB_WRAP_SYS_DEVICE
-	if (has_external_fd()) {
+	int		external = has_external_fd();
+
+	if (external) {
 		ctx = external_sys_device.ctx;
 	} else {
 		C_LIBUSB (libusb_init (&ctx), GP_ERROR_IO);
@@ -253,31 +289,40 @@ gp_port_library_list (GPPortInfoList *list)
 	C_LIBUSB (libusb_init (&ctx), GP_ERROR_IO);
 #endif
 
-	/* TODO: make sure libusb_exit gets called in all error paths inside this function */
-
 	/* generic matcher. This will catch passed XXX,YYY entries for instance. */
-	C_GP (gp_port_info_new (&info));
+	ret = gp_port_info_new (&info);
+	if (ret < GP_OK)
+		goto out;
 	gp_port_info_set_type (info, GP_PORT_USB);
 	gp_port_info_set_name (info, "");
 	gp_port_info_set_path (info, "^usb:");
 	gp_port_info_list_append (list, info); /* do not check return value, it might be -1 */
 
 #ifdef  HAVE_LIBUSB_WRAP_SYS_DEVICE
-	if (has_external_fd()) {
+	if (external) {
 		nrofdevs = 1;
 		devs = external_sys_device.dl;
 	} else
 #endif
 	{
 		nrofdevs = libusb_get_device_list (ctx, &devs);
-		if (!nrofdevs) {
+		if (nrofdevs <= 0) {
+			if (nrofdevs < 0) {
+				GP_LOG_E ("libusb_get_device_list failed: %s",
+					  libusb_error_name (nrofdevs));
+				devs = NULL; /* libusb leaves it untouched on error */
+			}
 			libusb_free_device_list (devs, 1);
 			libusb_exit (ctx); /* should free all stuff above */
 			goto nodevices;
 		}
 	}
 
-	C_MEM (descs = calloc (nrofdevs, sizeof(descs[0])));
+	descs = calloc (nrofdevs, sizeof(descs[0]));
+	if (!descs) {
+		ret = GP_ERROR_NO_MEMORY;
+		goto out;
+	}
 	for (i=0;i<nrofdevs;i++)
 		LOG_ON_LIBUSB_E (libusb_get_device_descriptor(devs[i], &descs[i]));
 
@@ -372,7 +417,9 @@ gp_port_library_list (GPPortInfoList *list)
 		/* Note: We do not skip USB storage. Some devices can support both,
 		 * and the Ricoh erroneously reports it.
 		 */
-		C_GP (gp_port_info_new (&info));
+		ret = gp_port_info_new (&info);
+		if (ret < GP_OK)
+			goto out;
 		gp_port_info_set_type (info, GP_PORT_USB);
 		gp_port_info_set_name (info, "Universal Serial Bus");
 		snprintf (path,sizeof(path), "usb:%03d,%03d",
@@ -380,17 +427,19 @@ gp_port_library_list (GPPortInfoList *list)
 			libusb_get_device_address (devs[d])
 		);
 		gp_port_info_set_path (info, path);
-		C_GP (gp_port_info_list_append (list, info));
+		ret = gp_port_info_list_append (list, info);
+		if (ret < GP_OK)
+			goto out;
 	}
 
-#ifdef  HAVE_LIBUSB_WRAP_SYS_DEVICE
-	if (!has_external_fd())
-#endif
-	{
+out:
+	if (own_device_list (devs))
 		libusb_free_device_list (devs, 1);
+	if (own_context (ctx))
 		libusb_exit (ctx); /* should free all stuff above */
-	}
 	free (descs);
+	if (ret < GP_OK)
+		return ret;
 
 nodevices:
 	/* This will only be added if no other device was ever added.
@@ -442,20 +491,10 @@ gp_libusb1_exit (GPPort *port)
 #ifdef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
 		if (port->pl->logfd >=0) close (port->pl->logfd);
 #endif
-		if (port->pl->devs) {
-#ifdef HAVE_LIBUSB_WRAP_SYS_DEVICE
-			if (!has_external_fd())
-#endif
-			{
-				libusb_free_device_list (port->pl->devs, 1);
-			}
-		}
-#ifdef HAVE_LIBUSB_WRAP_SYS_DEVICE
-		if (!has_external_fd())
-#endif
-		{
+		if (port->pl->devs && own_device_list (port->pl->devs))
+			libusb_free_device_list (port->pl->devs, 1);
+		if (own_context (port->pl->ctx))
 			libusb_exit (port->pl->ctx);
-		}
 		free (port->pl);
 		port->pl = NULL;
 	}
@@ -464,6 +503,7 @@ gp_libusb1_exit (GPPort *port)
 
 static int gp_libusb1_find_path_lib(GPPort *port);
 static int gp_libusb1_queue_interrupt_urbs (GPPort *port);
+static int gp_libusb1_close (GPPort *port);
 static int
 gp_libusb1_open (GPPort *port)
 {
@@ -472,15 +512,33 @@ gp_libusb1_open (GPPort *port)
 	GP_LOG_D ("()");
 	C_PARAMS (port);
 
+	/*
+	 * Opening it again would leak the handle open, keeping its interface
+	 * claimed, and fail to claim it on the new one.
+	 */
+	if (port->pl->dh)
+		return GP_OK;
+
 	if (!port->pl->d) {
-		gp_libusb1_find_path_lib(port);
+		/* e.g. the device was unplugged since the port was listed */
+		ret = gp_libusb1_find_path_lib(port);
+		if (ret == GP_ERROR_IO_USB_FIND)
+			gp_port_set_error (port, _("Could not find the USB device at '%s'. "
+						   "Make sure it is still connected."),
+					   port->settings.usb.port);
+		if (ret < GP_OK)
+			return ret;
 		C_PARAMS (port->pl->d);
 	}
 
 #ifdef HAVE_LIBUSB_WRAP_SYS_DEVICE
 	if (gp_port_usb_get_sys_device() != -1) {
 		if (!external_sys_device.h) {
-			LOG_ON_LIBUSB_E(libusb_wrap_sys_device(port->pl->ctx, gp_port_usb_get_sys_device(), &external_sys_device.h));
+			if (LOG_ON_LIBUSB_E (libusb_wrap_sys_device(port->pl->ctx, gp_port_usb_get_sys_device(), &external_sys_device.h))) {
+				external_sys_device.h = NULL;
+				gp_port_set_error (port, _("Could not open USB device."));
+				return GP_ERROR_IO;
+			}
 			libusb_ref_device(libusb_get_device(external_sys_device.h));
 		}
 		port->pl->dh = external_sys_device.h;
@@ -522,15 +580,15 @@ gp_libusb1_open (GPPort *port)
 	}
 
 	GP_LOG_D ("claiming interface %d", port->settings.usb.interface);
-	if (LOG_ON_LIBUSB_E (libusb_claim_interface (port->pl->dh, port->settings.usb.interface))) {
-		int saved_errno = errno;
+	ret = LOG_ON_LIBUSB_E (libusb_claim_interface (port->pl->dh, port->settings.usb.interface));
+	if (ret < LIBUSB_SUCCESS) {
 		gp_port_set_error (port, _("Could not claim interface %d (%s). "
 					   "Make sure no other program (%s) "
 					   "or kernel module (such as %s) "
 					   "is using the device and you have "
 					   "read/write access to the device."),
 				   port->settings.usb.interface,
-				   strerror(saved_errno),
+				   my_libusb_strerror(ret),
 #ifdef __linux__
 				   "gvfs-gphoto2-volume-monitor",
 #else
@@ -541,12 +599,27 @@ gp_libusb1_open (GPPort *port)
 #endif
 #endif
 				   "sdc2xx, stv680, spca50x");
+		if (port->pl->detached) {
+			LOG_ON_LIBUSB_E (libusb_attach_kernel_driver (port->pl->dh, port->settings.usb.interface));
+			port->pl->detached = 0;
+		}
+#ifdef HAVE_LIBUSB_WRAP_SYS_DEVICE
+		if (gp_port_usb_get_sys_device() == -1)
+#endif
+			libusb_close (port->pl->dh);
+		port->pl->dh = NULL;
 		return GP_ERROR_IO_USB_CLAIM;
 	}
 
 	ret = gp_libusb1_queue_interrupt_urbs (port);
-	if (ret)
+	if (ret < GP_OK) {
+		/*
+		 * Don't leave the interface claimed, and the transfers queued
+		 * so far pending, on a port failing to open.
+		 */
+		gp_libusb1_close (port);
 		return ret;
+	}
 
 	return GP_OK;
 }
@@ -554,7 +627,7 @@ gp_libusb1_open (GPPort *port)
 static int
 _close_async_interrupts(GPPort *port)
 {
-	unsigned int i, haveone;
+	unsigned int i, haveone, tries;
 	struct timeval tv;
 
 	C_PARAMS (port);
@@ -572,24 +645,45 @@ _close_async_interrupts(GPPort *port)
 		if (port->pl->transfers[i]) {
 			/* this happens if the transfer is completed for instance, but not reaped. we cannot cancel it. */
 			if (LOG_ON_LIBUSB_E(libusb_cancel_transfer(port->pl->transfers[i])) < 0) {
-				/* do not libusb_free_transfer (port->pl->transfers[i]); causes crashes */
+				/*
+				 * do not libusb_free_transfer (port->pl->transfers[i]); causes crashes,
+				 * its callback is still pending, and frees it once it sees it is not
+				 * tracked any more.
+				 */
 				port->pl->transfers[i] = NULL;
+				port->pl->nrofactiveinttransfers--;
 			}
 		}
 	}
 	tv.tv_sec = 0;
 	tv.tv_usec = 0;
 	LOG_ON_LIBUSB_E (libusb_handle_events_timeout(port->pl->ctx, &tv));
-	/* Do just one round ... this should be sufficient and avoids endless loops. */
-	haveone = 0;
+	/* Wait a bit for the cancellations to complete, but not endlessly. */
+	for (tries = 0; tries < 10; tries++) {
+		haveone = 0;
+		for (i = 0; i < sizeof(port->pl->transfers)/sizeof(port->pl->transfers[0]); i++) {
+			if (port->pl->transfers[i]) {
+				GP_LOG_D("checking: transfer %d:%p status %d",i, port->pl->transfers[i], port->pl->transfers[i]->status);
+				haveone = 1;
+			}
+		}
+		if (!haveone)
+			break;
+		tv.tv_sec = 0;
+		tv.tv_usec = 100000;
+		LOG_ON_LIBUSB_E (libusb_handle_events_timeout(port->pl->ctx, &tv));
+	}
+	/*
+	 * Give up on the ones still not done, as above, rather than having
+	 * their callbacks requeue them on whatever device gets opened next.
+	 */
 	for (i = 0; i < sizeof(port->pl->transfers)/sizeof(port->pl->transfers[0]); i++) {
 		if (port->pl->transfers[i]) {
-			GP_LOG_D("checking: transfer %d:%p status %d",i, port->pl->transfers[i], port->pl->transfers[i]->status);
-			haveone = 1;
+			GP_LOG_E("giving up on IRQ transfer %d:%p", i, port->pl->transfers[i]);
+			port->pl->transfers[i] = NULL;
+			port->pl->nrofactiveinttransfers--;
 		}
 	}
-	if (haveone)
-		LOG_ON_LIBUSB_E (libusb_handle_events(port->pl->ctx));
 	return GP_OK;
 }
 
@@ -611,17 +705,19 @@ gp_libusb1_close (GPPort *port)
 	/* Keep cleaning up even when release_interface fails (typical after the
 	 * camera was unplugged). Returning early here used to skip libusb_close
 	 * and the IRQ-list free, which is the leak reported in #1262. */
-	if (libusb_release_interface (port->pl->dh,
-				   port->settings.usb.interface) < 0) {
-		int saved_errno = errno;
+	int r = LOG_ON_LIBUSB_E (libusb_release_interface (port->pl->dh,
+				   port->settings.usb.interface));
+	if (r < LIBUSB_SUCCESS) {
 		gp_port_set_error (port, _("Could not release interface %d (%s)."),
 				   port->settings.usb.interface,
-				   strerror(saved_errno));
+				   my_libusb_strerror(r));
 		ret = GP_ERROR_IO;
 	} else if (port->pl->detached) {
 		if (LOG_ON_LIBUSB_E (libusb_attach_kernel_driver (port->pl->dh, port->settings.usb.interface)))
 			gp_port_set_error (port, _("Could not reattach kernel driver of camera device."));
 	}
+	/* whether the next open detaches it is up to that open */
+	port->pl->detached = 0;
 
 #if 0
 	/* This confuses the EOS 5d camera and possible other EOSs. *sigh* */
@@ -704,13 +800,21 @@ gp_libusb1_write (GPPort *port, const char *bytes, int size)
 static int
 gp_libusb1_read(GPPort *port, char *bytes, int size)
 {
-	int curread;
+	int curread = 0, ret;
 
 	C_PARAMS (port && port->pl->dh);
 
-	C_LIBUSB_QUIET_TIMEOUT (libusb_bulk_transfer (port->pl->dh, port->settings.usb.inep,
-			(unsigned char*)bytes, size, &curread, port->timeout),
-		  GP_ERROR_IO_READ );
+	ret = libusb_bulk_transfer (port->pl->dh, port->settings.usb.inep,
+			(unsigned char*)bytes, size, &curread, port->timeout);
+	/*
+	 * Hand over what was read before timing out, rather than drop it,
+	 * it would be missing from the next read.
+	 */
+	if (ret == LIBUSB_ERROR_TIMEOUT && curread > 0) {
+		GP_LOG_D ("Timed out after reading %d of %d bytes", curread, size);
+		ret = LIBUSB_SUCCESS;
+	}
+	C_LIBUSB_QUIET_TIMEOUT (ret, GP_ERROR_IO_READ);
 
 #ifdef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
 	write(port->pl->logfd, bytes, curread);
@@ -739,6 +843,20 @@ _cb_irq(struct libusb_transfer *transfer)
 	unsigned int i;
 	int ret;
 
+	for (i = 0; i < sizeof(pl->transfers)/sizeof(pl->transfers[0]); i++)
+		if (pl->transfers[i] == transfer)
+			break;
+	if (i == sizeof(pl->transfers)/sizeof(pl->transfers[0])) {
+		/*
+		 * _close_async_interrupts gave up on it, as it had completed
+		 * already when cancelling it: just free it, requeuing it would
+		 * leave it pending on the closed device.
+		 */
+		GP_LOG_D("Freeing IRQ transfer %p given up on", transfer);
+		libusb_free_transfer (transfer);
+		return;
+	}
+
 	if (transfer->status != LIBUSB_TRANSFER_CANCELLED && transfer->status != LIBUSB_TRANSFER_COMPLETED) {
 		static const char* const status_strings[] = {
 			"LIBUSB_TRANSFER_COMPLETED",
@@ -759,45 +877,53 @@ _cb_irq(struct libusb_transfer *transfer)
 		(transfer->status != LIBUSB_TRANSFER_TIMED_OUT)
 	) {
 		irq_new = (struct _PrivateIrqCompleted *) calloc(1, sizeof (struct _PrivateIrqCompleted));
-		irq_new->status = transfer->status;
+		if (!irq_new) {
+			GP_LOG_E("Out of memory, dropping the IRQ of transfer %p", transfer);
+		} else {
+			irq_new->status = transfer->status;
 
-		/* Add the irq to the list */
-		if (pl->irqs_tail)
-			pl->irqs_tail->next = irq_new;
-		pl->irqs_tail = irq_new;
-		if (!pl->irqs_head)
-			pl->irqs_head = irq_new;
-	}
-
-	if (transfer->status != LIBUSB_TRANSFER_COMPLETED) {
-		/* Only requeue the global transfers, not temporary ones */
-		for (i = 0; i < sizeof(pl->transfers)/sizeof(pl->transfers[0]); i++) {
-			if (pl->transfers[i] == transfer) {
-				libusb_free_transfer (transfer);
-				pl->transfers[i] = NULL;
-				pl->nrofactiveinttransfers--;
-				return;
-			}
+			/* Add the irq to the list */
+			if (pl->irqs_tail)
+				pl->irqs_tail->next = irq_new;
+			pl->irqs_tail = irq_new;
+			if (!pl->irqs_head)
+				pl->irqs_head = irq_new;
 		}
-		return;
 	}
 
-	if (transfer->actual_length) {
+	if (transfer->status != LIBUSB_TRANSFER_COMPLETED)
+		goto drop;
+
+	if (irq_new && transfer->actual_length) {
+		unsigned char *buf;
+
 		GP_LOG_DATA ((char*)transfer->buffer, transfer->actual_length, "interrupt");
 
+		buf = malloc(INTERRUPT_BUFFER_SIZE);
+		if (!buf) {
+			/* Hand the data over still, but the transfer cannot be reused */
+			GP_LOG_E("Out of memory, not requeuing transfer %p", transfer);
+		}
 		irq_new->data_len = transfer->actual_length;
 		// Steal the transfer buffer and replace it with a new one for reusing the transfer
 		irq_new->data = transfer->buffer;
-		transfer->buffer = malloc(INTERRUPT_BUFFER_SIZE);
+		transfer->buffer = buf;
 		transfer->length = INTERRUPT_BUFFER_SIZE;
+		if (!buf)
+			goto drop;
 	}
 
 	GP_LOG_D("Requeuing completed transfer %p", transfer);
 	ret = LOG_ON_LIBUSB_E(libusb_submit_transfer (transfer));
-	if (ret < LIBUSB_SUCCESS) {
-		pl->nrofactiveinttransfers--;
-	}
+	if (ret < LIBUSB_SUCCESS)
+		goto drop;
 	return;
+
+drop:
+	/* Stop tracking it, so that closing the port does not try to cancel it */
+	libusb_free_transfer (transfer);
+	pl->transfers[i] = NULL;
+	pl->nrofactiveinttransfers--;
 }
 
 static int
@@ -817,6 +943,13 @@ gp_libusb1_queue_interrupt_urbs (GPPort *port)
 			continue;
 		port->pl->transfers[i] = libusb_alloc_transfer(0);
 		buf = malloc(INTERRUPT_BUFFER_SIZE);
+		if (!port->pl->transfers[i] || !buf) {
+			free (buf);
+			if (port->pl->transfers[i])
+				libusb_free_transfer (port->pl->transfers[i]);
+			port->pl->transfers[i] = NULL;
+			return GP_ERROR_NO_MEMORY;
+		}
 		libusb_fill_interrupt_transfer(port->pl->transfers[i], port->pl->dh, port->settings.usb.intep,
 			buf, INTERRUPT_BUFFER_SIZE, _cb_irq, port->pl, 0
 		);
@@ -1098,15 +1231,15 @@ gp_libusb1_update (GPPort *port)
 
 	/* This can be changed with interface claimed. (And I think it must be claimed.) */
 	if (port->settings.usb.altsetting != port->pl->altsetting) {
-		if (LOG_ON_LIBUSB_E (libusb_set_interface_alt_setting (port->pl->dh,
-					port->settings.usb.interface, port->settings.usb.altsetting))) {
-			int saved_errno = errno;
+		int r = LOG_ON_LIBUSB_E (libusb_set_interface_alt_setting (port->pl->dh,
+					port->settings.usb.interface, port->settings.usb.altsetting));
+		if (r < LIBUSB_SUCCESS) {
 			gp_port_set_error (port,
 					   _("Could not set altsetting from %d "
 					     "to %d (%s)"),
 					   port->pl->altsetting,
 					   port->settings.usb.altsetting,
-					   strerror(saved_errno));
+					   my_libusb_strerror(r));
 			return GP_ERROR_IO_UPDATE;
 		}
 
@@ -1121,27 +1254,17 @@ gp_libusb1_update (GPPort *port)
 	return GP_OK;
 }
 
+/* Gets the address of the first endpoint of the given direction and type, -1 when none */
 static int
-gp_libusb1_find_ep(libusb_device *dev, int config, int interface, int altsetting, int direction, int type)
+gp_libusb1_find_ep(const struct libusb_interface_descriptor *intf, int direction, int type)
 {
-	const struct libusb_interface_descriptor *intf;
-	struct libusb_config_descriptor *confdesc;
 	int i;
 
-	if (LOG_ON_LIBUSB_E (libusb_get_config_descriptor (dev, config, &confdesc)))
-		return -1;
-
-	intf = &confdesc->interface[interface].altsetting[altsetting];
 	for (i = 0; i < intf->bNumEndpoints; i++) {
 		if (((intf->endpoint[i].bEndpointAddress & LIBUSB_ENDPOINT_DIR_MASK) == direction) &&
-		    ((intf->endpoint[i].bmAttributes & LIBUSB_TRANSFER_TYPE_MASK) == type)) {
-			unsigned char ret;
-			ret = intf->endpoint[i].bEndpointAddress; /* intf is cleared after next line, copy epaddr! */
-			libusb_free_config_descriptor (confdesc);
-			return ret;
-		}
+		    ((intf->endpoint[i].bmAttributes & LIBUSB_TRANSFER_TYPE_MASK) == type))
+			return intf->endpoint[i].bEndpointAddress;
 	}
-	libusb_free_config_descriptor (confdesc);
 	return -1;
 }
 
@@ -1158,7 +1281,7 @@ gp_libusb1_find_first_altsetting(struct libusb_device *dev, int *config, int *in
 		struct libusb_config_descriptor *confdesc;
 
 		if (LOG_ON_LIBUSB_E (libusb_get_config_descriptor (dev, i, &confdesc)))
-			return -1;
+			continue;
 
 		for (i1 = 0; i1 < confdesc->bNumInterfaces; i1++)
 			for (i2 = 0; i2 < confdesc->interface[i1].num_altsetting; i2++)
@@ -1173,6 +1296,56 @@ gp_libusb1_find_first_altsetting(struct libusb_device *dev, int *config, int *in
 		libusb_free_config_descriptor (confdesc);
 	}
 	return -1;
+}
+
+/* Sets the default settings of the port from the given altsetting of the device */
+static void
+gp_libusb1_set_defaults (GPPort *port,
+	const struct libusb_device_descriptor *desc,
+	const struct libusb_config_descriptor *confdesc,
+	int interface, int altsetting)
+{
+	const struct libusb_interface_descriptor *intf =
+		&confdesc->interface[interface].altsetting[altsetting];
+	int i;
+
+	if (intf->bInterfaceClass == LIBUSB_CLASS_MASS_STORAGE) {
+		GP_LOG_D ("USB device (vendor 0x%x, product 0x%x) is a mass"
+			  " storage device, and might not function with gphoto2."
+			  " Reference: %s", desc->idVendor, desc->idProduct, URL_USB_MASSSTORAGE);
+	}
+
+	port->settings.usb.config = confdesc->bConfigurationValue;
+	port->settings.usb.interface = intf->bInterfaceNumber;
+	port->settings.usb.altsetting = intf->bAlternateSetting;
+
+	port->settings.usb.inep  = gp_libusb1_find_ep(intf, LIBUSB_ENDPOINT_IN, LIBUSB_TRANSFER_TYPE_BULK);
+	port->settings.usb.outep = gp_libusb1_find_ep(intf, LIBUSB_ENDPOINT_OUT, LIBUSB_TRANSFER_TYPE_BULK);
+	port->settings.usb.intep = gp_libusb1_find_ep(intf, LIBUSB_ENDPOINT_IN, LIBUSB_TRANSFER_TYPE_INTERRUPT);
+
+	/* the size of the in endpoint of this altsetting, 0 when it has none */
+	port->settings.usb.maxpacketsize = 0;
+	for (i = 0; i < intf->bNumEndpoints; i++) {
+		if (port->settings.usb.inep == intf->endpoint[i].bEndpointAddress) {
+			port->settings.usb.maxpacketsize = intf->endpoint[i].wMaxPacketSize;
+			break;
+		}
+	}
+	GP_LOG_D ("Detected defaults: config %d, interface %d, altsetting %d, "
+		  "idVendor ID %04x, idProduct %04x, inep %02x, outep %02x, intep %02x, "
+		  "maxpacketsize %d, class %02x, subclass %02x",
+		port->settings.usb.config,
+		port->settings.usb.interface,
+		port->settings.usb.altsetting,
+		desc->idVendor,
+		desc->idProduct,
+		port->settings.usb.inep,
+		port->settings.usb.outep,
+		port->settings.usb.intep,
+		port->settings.usb.maxpacketsize,
+		intf->bInterfaceClass,
+		intf->bInterfaceSubClass
+		);
 }
 
 static int
@@ -1201,37 +1374,16 @@ gp_libusb1_find_path_lib(GPPort *port)
 		if (devnr != libusb_get_device_address (pl->devs[d]))
 			continue;
 
-		port->pl->d = pl->devs[d];
-
-		GP_LOG_D ("Found path %s", port->settings.usb.port);
-
 		/* Use the first config, interface and altsetting we find */
-		gp_libusb1_find_first_altsetting(pl->devs[d], &config, &interface, &altsetting);
-
+		if (gp_libusb1_find_first_altsetting (pl->devs[d], &config, &interface, &altsetting) < 0)
+			continue;
 		if (LOG_ON_LIBUSB_E (libusb_get_config_descriptor (pl->devs[d], config, &confdesc)))
 			continue;
 
-		/* Set the defaults */
-		port->settings.usb.config = confdesc->bConfigurationValue;
-		port->settings.usb.interface = confdesc->interface[interface].altsetting[altsetting].bInterfaceNumber;
-		port->settings.usb.altsetting = confdesc->interface[interface].altsetting[altsetting].bAlternateSetting;
+		port->pl->d = pl->devs[d];
+		GP_LOG_D ("Found path %s", port->settings.usb.port);
 
-		port->settings.usb.inep  = gp_libusb1_find_ep(pl->devs[d], config, interface, altsetting, LIBUSB_ENDPOINT_IN, LIBUSB_TRANSFER_TYPE_BULK);
-		port->settings.usb.outep = gp_libusb1_find_ep(pl->devs[d], config, interface, altsetting, LIBUSB_ENDPOINT_OUT, LIBUSB_TRANSFER_TYPE_BULK);
-		port->settings.usb.intep = gp_libusb1_find_ep(pl->devs[d], config, interface, altsetting, LIBUSB_ENDPOINT_IN, LIBUSB_TRANSFER_TYPE_INTERRUPT);
-
-		port->settings.usb.maxpacketsize = libusb_get_max_packet_size (pl->devs[d], port->settings.usb.inep);
-		GP_LOG_D ("Detected defaults: config %d, interface %d, altsetting %d, "
-			"inep %02x, outep %02x, intep %02x, class %02x, subclass %02x",
-			port->settings.usb.config,
-			port->settings.usb.interface,
-			port->settings.usb.altsetting,
-			port->settings.usb.inep,
-			port->settings.usb.outep,
-			port->settings.usb.intep,
-			confdesc->interface[interface].altsetting[altsetting].bInterfaceClass,
-			confdesc->interface[interface].altsetting[altsetting].bInterfaceSubClass
-			);
+		gp_libusb1_set_defaults (port, &pl->descs[d], confdesc, interface, altsetting);
 		libusb_free_config_descriptor (confdesc);
 		return GP_OK;
 	}
@@ -1287,43 +1439,16 @@ gp_libusb1_find_device_lib(GPPort *port, int idvendor, int idproduct)
 		if (devnr && (devnr != libusb_get_device_address (pl->devs[d])))
 			continue;
 
-		port->pl->d = pl->devs[d];
-
-		GP_LOG_D ("Looking for USB device (vendor 0x%x, product 0x%x)... found.", idvendor, idproduct);
-
 		/* Use the first config, interface and altsetting we find */
-		gp_libusb1_find_first_altsetting(pl->devs[d], &config, &interface, &altsetting);
-
+		if (gp_libusb1_find_first_altsetting (pl->devs[d], &config, &interface, &altsetting) < 0)
+			continue;
 		if (LOG_ON_LIBUSB_E (libusb_get_config_descriptor (pl->devs[d], config, &confdesc)))
 			continue;
 
-		/* Set the defaults */
-		if (confdesc->interface[interface].altsetting[altsetting].bInterfaceClass
-		    == LIBUSB_CLASS_MASS_STORAGE) {
-			GP_LOG_D ("USB device (vendor 0x%x, product 0x%x) is a mass"
-				  " storage device, and might not function with gphoto2."
-				  " Reference: %s", idvendor, idproduct, URL_USB_MASSSTORAGE);
-		}
-		port->settings.usb.config = confdesc->bConfigurationValue;
-		port->settings.usb.interface = confdesc->interface[interface].altsetting[altsetting].bInterfaceNumber;
-		port->settings.usb.altsetting = confdesc->interface[interface].altsetting[altsetting].bAlternateSetting;
+		port->pl->d = pl->devs[d];
+		GP_LOG_D ("Looking for USB device (vendor 0x%x, product 0x%x)... found.", idvendor, idproduct);
 
-		port->settings.usb.inep  = gp_libusb1_find_ep(pl->devs[d], config, interface, altsetting, LIBUSB_ENDPOINT_IN, LIBUSB_TRANSFER_TYPE_BULK);
-		port->settings.usb.outep = gp_libusb1_find_ep(pl->devs[d], config, interface, altsetting, LIBUSB_ENDPOINT_OUT, LIBUSB_TRANSFER_TYPE_BULK);
-		port->settings.usb.intep = gp_libusb1_find_ep(pl->devs[d], config, interface, altsetting, LIBUSB_ENDPOINT_IN, LIBUSB_TRANSFER_TYPE_INTERRUPT);
-
-		port->settings.usb.maxpacketsize = libusb_get_max_packet_size (pl->devs[d], port->settings.usb.inep);
-		GP_LOG_D ("Detected defaults: config %d, interface %d, altsetting %d, "
-			  "inep %02x, outep %02x, intep %02x, class %02x, subclass %02x",
-			port->settings.usb.config,
-			port->settings.usb.interface,
-			port->settings.usb.altsetting,
-			port->settings.usb.inep,
-			port->settings.usb.outep,
-			port->settings.usb.intep,
-			confdesc->interface[interface].altsetting[altsetting].bInterfaceClass,
-			confdesc->interface[interface].altsetting[altsetting].bInterfaceSubClass
-			);
+		gp_libusb1_set_defaults (port, &pl->descs[d], confdesc, interface, altsetting);
 		libusb_free_config_descriptor (confdesc);
 		return GP_OK;
 	}
@@ -1499,8 +1624,12 @@ gp_libusb1_match_device_by_class(struct libusb_device *dev, int class, int subcl
 	    (subclass == -1 ||
 	     desc.bDeviceSubClass == subclass) &&
 	    (protocol == -1 ||
-	     desc.bDeviceProtocol == protocol))
+	     desc.bDeviceProtocol == protocol)) {
+		/* Use the first config, interface and altsetting we find */
+		if (gp_libusb1_find_first_altsetting (dev, configno, interfaceno, altsettingno) < 0)
+			return 0;
 		return 1;
+	}
 
 
 	for (i = 0; i < desc.bNumConfigurations; i++) {
@@ -1565,7 +1694,7 @@ gp_libusb1_find_device_by_class_lib(GPPort *port, int class, int subclass, int p
 	pl->nrofdevs = load_devicelist (port->pl);
 	for (d = 0; d < pl->nrofdevs; d++) {
 		struct libusb_config_descriptor *confdesc;
-		int i, ret, config = -1, interface = -1, altsetting = -1;
+		int ret, config = -1, interface = -1, altsetting = -1;
 
 		if (busnr && (busnr != libusb_get_bus_number (pl->devs[d])))
 			continue;
@@ -1579,40 +1708,14 @@ gp_libusb1_find_device_by_class_lib(GPPort *port, int class, int subclass, int p
 		if (!ret)
 			continue;
 
+		if (LOG_ON_LIBUSB_E (libusb_get_config_descriptor (pl->devs[d], config, &confdesc)))
+			continue;
+
 		port->pl->d = pl->devs[d];
 		GP_LOG_D ("Found USB class device (class 0x%x, subclass, 0x%x, protocol 0x%x)",
 			  class, subclass, protocol);
 
-		if (LOG_ON_LIBUSB_E (libusb_get_config_descriptor (pl->devs[d], config, &confdesc)))
-			continue;
-
-		/* Set the defaults */
-		port->settings.usb.config = confdesc->bConfigurationValue;
-		port->settings.usb.interface = confdesc->interface[interface].altsetting[altsetting].bInterfaceNumber;
-		port->settings.usb.altsetting = confdesc->interface[interface].altsetting[altsetting].bAlternateSetting;
-
-		port->settings.usb.inep  = gp_libusb1_find_ep(pl->devs[d], config, interface, altsetting, LIBUSB_ENDPOINT_IN, LIBUSB_TRANSFER_TYPE_BULK);
-		port->settings.usb.outep = gp_libusb1_find_ep(pl->devs[d], config, interface, altsetting, LIBUSB_ENDPOINT_OUT, LIBUSB_TRANSFER_TYPE_BULK);
-		port->settings.usb.intep = gp_libusb1_find_ep(pl->devs[d], config, interface, altsetting, LIBUSB_ENDPOINT_IN, LIBUSB_TRANSFER_TYPE_INTERRUPT);
-		port->settings.usb.maxpacketsize = 0;
-		GP_LOG_D ("inep to look for is %02x", port->settings.usb.inep);
-		for (i=0;i<confdesc->interface[interface].altsetting[altsetting].bNumEndpoints;i++) {
-			if (port->settings.usb.inep == confdesc->interface[interface].altsetting[altsetting].endpoint[i].bEndpointAddress) {
-				port->settings.usb.maxpacketsize = confdesc->interface[interface].altsetting[altsetting].endpoint[i].wMaxPacketSize;
-				break;
-			}
-		}
-		GP_LOG_D ("Detected defaults: config %d, interface %d, altsetting %d, "
-			  "idVendor ID %04x, idProduct %04x, inep %02x, outep %02x, intep %02x",
-			port->settings.usb.config,
-			port->settings.usb.interface,
-			port->settings.usb.altsetting,
-			pl->descs[d].idVendor,
-			pl->descs[d].idProduct,
-			port->settings.usb.inep,
-			port->settings.usb.outep,
-			port->settings.usb.intep
-		);
+		gp_libusb1_set_defaults (port, &pl->descs[d], confdesc, interface, altsetting);
 		libusb_free_config_descriptor (confdesc);
 		return GP_OK;
 	}
