@@ -3011,11 +3011,11 @@ ptp_pack_EK_text(PTPParams *params, PTPEKTextParams *text, unsigned char **data)
 	htod16a(curdata,6);curdata+=2;
 	htod32a(curdata,0);curdata+=4;
 
-	ptp_pack_string(params, text->title, curdata, 0, &retlen); curdata+=2*retlen+1;htod16a(curdata,0);curdata+=2;
+	ptp_pack_string(params, text->title, curdata, 0, &retlen); curdata+=2*retlen+1;
 	htod16a(curdata,0x10);curdata+=2;
 
 	for (i=0;i<5;i++) {
-		ptp_pack_string(params, text->line[i], curdata, 0, &retlen); curdata+=2*retlen+1;htod16a(curdata,0);curdata+=2;
+		ptp_pack_string(params, text->line[i], curdata, 0, &retlen); curdata+=2*retlen+1;
 		htod16a(curdata,0x10);curdata+=2;
 		htod16a(curdata,0x01);curdata+=2;
 		htod16a(curdata,0x02);curdata+=2;
