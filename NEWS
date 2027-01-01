@@ -18,6 +18,8 @@ jl2005c:
 * CVE-2026-120452: Fixed a heap out-of-bounds read and write vulnerability in jl2005bcd_decompress()
 
 ptp2:
+* Canon EOS: allow enabling and disabling flash firing via strobofiring
+  (tested on the EOS R10).
 * live view: find the end of preview JPEGs by walking their segments, not
   at the first FF D9, which can occur inside the quantization table
   (Panasonic GH5 frames were cut to a 53-byte header)
